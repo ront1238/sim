@@ -62,6 +62,7 @@ namespace ObstacleRace
                 manager.RaceStarted += OnRaceStarted;
                 manager.RacerFinished += OnRacerFinished;
                 manager.RacerKnocked += OnRacerKnocked;
+                manager.RacerEliminated += OnRacerEliminated;
             }
             SetShot(Shot.Intro, null);
         }
@@ -74,6 +75,7 @@ namespace ObstacleRace
                 manager.RaceStarted -= OnRaceStarted;
                 manager.RacerFinished -= OnRacerFinished;
                 manager.RacerKnocked -= OnRacerKnocked;
+                manager.RacerEliminated -= OnRacerEliminated;
             }
         }
 
@@ -93,6 +95,15 @@ namespace ObstacleRace
             autoDirector = true;
             SetShot(Shot.Orbit, racer);
             nextCut = float.MaxValue;
+        }
+
+        /// <summary>Show the splash: follow the eliminated racer for a moment.</summary>
+        void OnRacerEliminated(Racer racer)
+        {
+            if (!autoDirector || manager == null || manager.State != RaceManager.RaceState.Racing) return;
+            if (CurrentShot == Shot.Follow && CurrentTarget != null && CurrentTarget.IsEliminated && Time.time - shotStarted < 1.5f) return;
+            SetShot(Shot.Follow, racer);
+            nextCut = Time.time + 2.8f;
         }
 
         void OnRacerKnocked(Racer racer)
@@ -118,7 +129,7 @@ namespace ObstacleRace
                 if (autoDirector) NextAutoShot();
             }
             if (manager == null) return;
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < 3; i++) // keys 1-3: first racers; 9: leader
             {
                 if (RaceInput.GetKeyDown(KeyCode.Alpha1 + i) && i < manager.racers.Count) Manual(Shot.Follow, manager.racers[i]);
             }
@@ -150,7 +161,12 @@ namespace ObstacleRace
             if (manager == null || manager.racers.Count == 0) return null;
             followRotation++;
             if (followRotation % 2 == 1) return manager.GetLeader();
-            return manager.racers[Random.Range(0, manager.racers.Count)];
+            for (int attempt = 0; attempt < 8; attempt++)
+            {
+                Racer r = manager.racers[Random.Range(0, manager.racers.Count)];
+                if (r != null && !r.IsEliminated) return r;
+            }
+            return manager.GetLeader();
         }
 
         void ScheduleNextCut()
@@ -205,7 +221,7 @@ namespace ObstacleRace
             int count = 0;
             foreach (Racer r in racers)
             {
-                if (r == null || r.State == Racer.RacerState.Respawning) continue;
+                if (r == null || r.State == Racer.RacerState.Respawning || r.IsEliminated) continue;
                 pack += r.transform.position;
                 count++;
             }
