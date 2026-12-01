@@ -507,6 +507,8 @@ namespace ObstacleRace
         Vector3 GetSurfaceVelocity()
         {
             if (!grounded || groundCollider == null) return Vector3.zero;
+            SurfaceFlow flow = groundCollider.GetComponent<SurfaceFlow>();
+            if (flow != null) return flow.velocity;
             KinematicMover mover = groundCollider.GetComponentInParent<KinematicMover>();
             if (mover == null || groundCollider.GetComponentInParent<Hazard>() != null) return Vector3.zero;
             return mover.GetPointVelocity(groundPoint);
