@@ -23,21 +23,30 @@ namespace ObstacleRace.EditorTools
         const float FinishZ = 136.5f;
         const float TopY = 1f; // height of the final platform after the ramp
 
-        static readonly float[] Lanes = { -4f, -2f, 0f, 2f, 4f };
+        static readonly float[] Lanes = { -4.5f, -3f, -1.5f, 0f, 1.5f, 3f, 4.5f };
 
         struct RacerDef
         {
             public string name;
             public Color color;
+            public Color color2;
+            public RacerStyle.Accessory accessory;
             public float speed;
             public float x;
+            public float z;
         }
 
+        // 8 racers on a two-row grid; every racer has its own colours, accessory and pace.
         static readonly RacerDef[] RacerDefs =
         {
-            new RacerDef { name = "BLAZE", color = new Color(0.95f, 0.26f, 0.2f), speed = 5.3f, x = -2f },
-            new RacerDef { name = "FROST", color = new Color(0.2f, 0.55f, 1f), speed = 5.45f, x = 0f },
-            new RacerDef { name = "BOLT", color = new Color(1f, 0.8f, 0.1f), speed = 5.6f, x = 2f },
+            new RacerDef { name = "BLAZE", color = new Color(0.96f, 0.25f, 0.2f), color2 = new Color(1f, 0.8f, 0.15f), accessory = RacerStyle.Accessory.Mohawk, speed = 5.35f, x = -4.5f, z = -6f },
+            new RacerDef { name = "FROST", color = new Color(0.25f, 0.6f, 1f), color2 = Color.white, accessory = RacerStyle.Accessory.Beanie, speed = 5.45f, x = -1.5f, z = -6f },
+            new RacerDef { name = "BOLT", color = new Color(1f, 0.82f, 0.1f), color2 = new Color(0.15f, 0.15f, 0.2f), accessory = RacerStyle.Accessory.Antenna, speed = 5.6f, x = 1.5f, z = -6f },
+            new RacerDef { name = "MINTY", color = new Color(0.3f, 0.9f, 0.55f), color2 = new Color(1f, 0.45f, 0.65f), accessory = RacerStyle.Accessory.Sprout, speed = 5.3f, x = 4.5f, z = -6f },
+            new RacerDef { name = "ZIGZAG", color = new Color(0.62f, 0.35f, 1f), color2 = new Color(0.3f, 1f, 0.9f), accessory = RacerStyle.Accessory.WizardHat, speed = 5.5f, x = -3.75f, z = -8.5f },
+            new RacerDef { name = "PEACHES", color = new Color(1f, 0.55f, 0.75f), color2 = Color.white, accessory = RacerStyle.Accessory.BunnyEars, speed = 5.4f, x = -1.25f, z = -8.5f },
+            new RacerDef { name = "COCO", color = new Color(1f, 0.55f, 0.15f), color2 = new Color(0.35f, 0.2f, 0.12f), accessory = RacerStyle.Accessory.TopHat, speed = 5.55f, x = 1.25f, z = -8.5f },
+            new RacerDef { name = "NOVA", color = new Color(0.1f, 0.85f, 0.95f), color2 = new Color(1f, 0.85f, 0.2f), accessory = RacerStyle.Accessory.Crown, speed = 5.25f, x = 3.75f, z = -8.5f },
         };
 
         static Transform track, obstacles, decor;
@@ -333,13 +342,20 @@ namespace ObstacleRace.EditorTools
             {
                 GameObject go = (GameObject)PrefabUtility.InstantiatePrefab(prefab, parent);
                 go.name = "Racer_" + def.name;
-                go.transform.SetPositionAndRotation(new Vector3(def.x, 0.02f, -6f), Quaternion.identity);
+                go.transform.SetPositionAndRotation(new Vector3(def.x, 0.02f, def.z), Quaternion.identity);
                 Racer racer = go.GetComponent<Racer>();
                 racer.displayName = def.name;
                 racer.color = def.color;
                 racer.baseSpeed = def.speed;
                 racer.speedVariance = 0.1f;
-                PaintRacer(go, Mat("Racer_" + def.name, def.color, 0.55f), joints);
+                Material accent = Mat("Racer_" + def.name + "_Accent", def.color2, 0.6f, 0.1f);
+                PaintRacer(go, Mat("Racer_" + def.name, def.color, 0.65f, 0f, null, null, def.color * 0.08f), accent);
+                RacerStyle style = go.GetComponent<RacerStyle>();
+                if (style == null) style = go.AddComponent<RacerStyle>();
+                style.primary = def.color;
+                style.secondary = def.color2;
+                style.accessory = def.accessory;
+                PrefabUtility.RecordPrefabInstancePropertyModifications(style);
                 PrefabUtility.RecordPrefabInstancePropertyModifications(racer);
                 list.Add(racer);
             }
@@ -457,7 +473,7 @@ namespace ObstacleRace.EditorTools
             foreach (RacerDef def in RacerDefs)
             {
                 Material m = Mat("Grid_" + def.name, def.color, 0.4f, 0f, null, null, def.color * 0.6f);
-                Box("GridMark_" + def.name, start, new Vector3(def.x, 0.012f, -6f), new Vector3(1.2f, 0.02f, 1.2f), m, false);
+                Box("GridMark_" + def.name, start, new Vector3(def.x, 0.012f, def.z), new Vector3(1.2f, 0.02f, 1.2f), m, false);
             }
 
             Arch("StartArch", start, -1f, 0f, mBannerBlue, "START", Color.white);
