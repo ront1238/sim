@@ -253,14 +253,18 @@ namespace ObstacleRace.EditorTools
             if (run == null || fall == null || getUp == null)
                 throw new System.Exception("Obstacle Race: Mixamo clips not found (Running / Fall / GetUp).");
 
+            const float IdlePoseTime = 0.97f; // standing end frame of the GetUp clip
             if (AssetDatabase.LoadAssetAtPath<Object>(ControllerPath) != null) AssetDatabase.DeleteAsset(ControllerPath);
             AnimatorController ctrl = AnimatorController.CreateAnimatorControllerAtPath(ControllerPath);
             ctrl.AddParameter("hit", AnimatorControllerParameterType.Trigger);
             ctrl.AddParameter("RunSpeed", AnimatorControllerParameterType.Float);
+            ctrl.AddParameter("Waiting", AnimatorControllerParameterType.Bool);
+            ctrl.AddParameter("IdlePose", AnimatorControllerParameterType.Float);
             AnimatorControllerParameter[] ps = ctrl.parameters;
             foreach (AnimatorControllerParameter p in ps)
             {
                 if (p.name == "RunSpeed") p.defaultFloat = 1f;
+                if (p.name == "IdlePose") p.defaultFloat = IdlePoseTime;
             }
             ctrl.parameters = ps;
 
@@ -280,7 +284,22 @@ namespace ObstacleRace.EditorTools
             AnimatorState upState = sm.AddState("GetUp", new Vector3(560f, 120f, 0f));
             upState.motion = getUp;
             upState.speed = speed;
-            sm.defaultState = runState;
+            // Idle / waiting pose: the standing end frame of the GetUp clip, held through a time parameter
+            // (no extra clips needed). Procedural breathing and looking around is added by RacerStyle.
+            AnimatorState idleState = sm.AddState("Idle", new Vector3(40f, 0f, 0f));
+            idleState.motion = getUp;
+            idleState.timeParameter = "IdlePose";
+            idleState.timeParameterActive = true;
+            sm.defaultState = idleState;
+
+            AnimatorStateTransition runToIdle = runState.AddTransition(idleState);
+            runToIdle.AddCondition(AnimatorConditionMode.If, 0f, "Waiting");
+            runToIdle.hasExitTime = false;
+            runToIdle.duration = 0.25f;
+            AnimatorStateTransition idleToRun = idleState.AddTransition(runState);
+            idleToRun.AddCondition(AnimatorConditionMode.IfNot, 0f, "Waiting");
+            idleToRun.hasExitTime = false;
+            idleToRun.duration = 0.2f;
 
             AnimatorStateTransition toFall = sm.AddAnyStateTransition(fallState);
             toFall.AddCondition(AnimatorConditionMode.If, 0f, "hit");
@@ -370,8 +389,10 @@ namespace ObstacleRace.EditorTools
             racer.fallDuration = anim.fallDuration;
             racer.getUpDuration = anim.getUpDuration;
             racer.lookAhead = 8f;
-            racer.maxWaitTime = 12f;
+            racer.maxWaitTime = 25f;
             racer.minRunAnimSpeed = 0.3f;
+
+            root.AddComponent<RacerStyle>();
 
             GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, RacerPrefabPath);
             Object.DestroyImmediate(root);

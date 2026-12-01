@@ -7,8 +7,9 @@ using UnityEngine.SceneManagement;
 namespace ObstacleRace
 {
     /// <summary>
-    /// Race flow: Intro -> Countdown -> Racing -> Finishing (after the winner) -> Results.
-    /// Keeps the finish order, standings, slow motion on the winning moment and restart.
+    /// Race flow: Intro -> Countdown -> Racing -> Finishing (after the first finisher) -> Results.
+    /// Keeps the finish order, eliminations (water), standings, slow motion on the winning moment,
+    /// the round / qualification logic of the episode (see <see cref="Tournament"/>) and restart.
     /// </summary>
     [DefaultExecutionOrder(-100)]
     public class RaceManager : MonoBehaviour
@@ -18,18 +19,23 @@ namespace ObstacleRace
         public static RaceManager Instance { get; private set; }
 
         [Header("Track")]
-        public float[] lanes = { -4f, -2f, 0f, 2f, 4f };
+        public float[] lanes = { -4.5f, -3f, -1.5f, 0f, 1.5f, 3f, 4.5f };
         public float startZ = -6f;
-        public float finishZ = 136.5f;
+        public float finishZ = 214f;
         public float killY = -5f;
 
         [Header("Flow")]
         public float introDuration = 4f;
+        public float nextRoundIntroDuration = 3f;
         public int countdownFrom = 3;
         [Range(0.05f, 1f)] public float winnerSlowMotion = 0.35f;
         public float slowMotionDuration = 1.5f;
         public float maxWaitAfterWinner = 20f;
         public float resultsDelay = 2.5f;
+        [Tooltip("Several rounds with qualification (8 -> 5 -> 3 -> winner). Off = single race.")]
+        public bool tournamentMode = true;
+        [Tooltip("Results switch to the next round automatically after this many seconds (0 = wait for Enter / button).")]
+        public float autoNextRoundDelay = 12f;
 
         [Header("References")]
         public List<Racer> racers = new List<Racer>();
@@ -39,7 +45,26 @@ namespace ObstacleRace
         public RaceState State { get; private set; } = RaceState.Intro;
         public bool IsRaceActive => State == RaceState.Racing || State == RaceState.Finishing || State == RaceState.Results;
         public IReadOnlyList<Racer> FinishOrder => finishOrder;
+        public IReadOnlyList<Racer> EliminatedOrder => eliminatedOrder;
         public Racer Winner => finishOrder.Count > 0 ? finishOrder[0] : null;
+        public int QualifyTarget { get; private set; } = 1;
+        public bool IsFinalRound => !tournamentMode || Tournament.IsFinal;
+        public int RoundNumber => tournamentMode ? Tournament.RoundNumber : 1;
+        public int RoundCount => tournamentMode ? Tournament.RoundCount : 1;
+        public string RoundName => tournamentMode ? Tournament.RoundName : "RACE";
+        /// <summary>A next round follows these results (at least two qualified racers).</summary>
+        public bool HasNextRound => tournamentMode && !Tournament.IsFinal && QualifiedCount >= 2;
+        /// <summary>Winner of the whole episode once it is decided (null otherwise or when nobody made it).</summary>
+        public Racer Champion
+        {
+            get
+            {
+                if (State != RaceState.Results || HasNextRound) return null;
+                return finishOrder.Count > 0 ? finishOrder[0] : null;
+            }
+        }
+        public float ResultsRealtime { get; private set; }
+        public int QualifiedCount => Mathf.Min(finishOrder.Count, QualifyTarget);
 
         public float RaceTime
         {
@@ -56,14 +81,18 @@ namespace ObstacleRace
         public event Action RaceStarted;
         public event Action<Racer, int> RacerFinished;
         public event Action<Racer> RacerKnocked;
+        public event Action<Racer> RacerEliminated;
         public event Action ResultsShown;
 
         readonly List<Racer> finishOrder = new List<Racer>();
+        readonly List<Racer> eliminatedOrder = new List<Racer>();
         readonly List<Racer> standingsBuffer = new List<Racer>();
         float raceStartTime;
         float resultsTime;
         float defaultFixedDeltaTime;
         bool skipIntro;
+        bool finishing;
+        bool loading;
 
         void Awake()
         {
@@ -81,6 +110,23 @@ namespace ObstacleRace
             {
                 racers.AddRange(FindObjectsByType<Racer>(FindObjectsSortMode.None));
                 racers.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
+            }
+
+            if (tournamentMode)
+            {
+                // racers knocked out in previous rounds sit this round out
+                for (int i = racers.Count - 1; i >= 0; i--)
+                {
+                    if (Tournament.IsAlive(racers[i].displayName)) continue;
+                    racers[i].gameObject.SetActive(false);
+                    racers.RemoveAt(i);
+                }
+                QualifyTarget = Tournament.QualifyTarget(racers.Count);
+                Tournament.MarkEpisodeStart();
+            }
+            else
+            {
+                QualifyTarget = 1;
             }
         }
 
@@ -102,14 +148,21 @@ namespace ObstacleRace
         void Update()
         {
             if (RaceInput.GetKeyDown(KeyCode.R)) Restart();
-            if (State == RaceState.Intro && (RaceInput.GetKeyDown(KeyCode.Space) || RaceInput.GetKeyDown(KeyCode.Return))) skipIntro = true;
+            bool confirm = RaceInput.GetKeyDown(KeyCode.Space) || RaceInput.GetKeyDown(KeyCode.Return);
+            if (State == RaceState.Intro && confirm) skipIntro = true;
+            if (State == RaceState.Results)
+            {
+                if (confirm) Continue();
+                else if (HasNextRound && autoNextRoundDelay > 0f && Time.realtimeSinceStartup - ResultsRealtime >= autoNextRoundDelay) Continue();
+            }
         }
 
         IEnumerator Flow()
         {
             SetState(RaceState.Intro);
+            float duration = tournamentMode && Tournament.RoundIndex > 0 ? nextRoundIntroDuration : introDuration;
             float t = 0f;
-            while (t < introDuration && !skipIntro)
+            while (t < duration && !skipIntro)
             {
                 t += Time.deltaTime;
                 yield return null;
@@ -135,7 +188,7 @@ namespace ObstacleRace
 
         public void NotifyFinish(Racer racer)
         {
-            if (racer == null || racer.HasFinished) return;
+            if (racer == null || racer.HasFinished || racer.IsEliminated) return;
             if (State != RaceState.Racing && State != RaceState.Finishing) return;
 
             finishOrder.Add(racer);
@@ -145,7 +198,6 @@ namespace ObstacleRace
 
             if (place == 1)
             {
-                SetState(RaceState.Finishing);
                 if (finishEffects != null)
                 {
                     foreach (ParticleSystem fx in finishEffects)
@@ -153,7 +205,7 @@ namespace ObstacleRace
                         if (fx != null) fx.Play(true);
                     }
                 }
-                StartCoroutine(FinishSequence());
+                BeginFinishing(true);
             }
         }
 
@@ -162,9 +214,42 @@ namespace ObstacleRace
             RacerKnocked?.Invoke(racer);
         }
 
-        IEnumerator FinishSequence()
+        public void NotifyEliminated(Racer racer)
         {
-            if (winnerSlowMotion < 0.999f && slowMotionDuration > 0f)
+            if (racer == null || eliminatedOrder.Contains(racer)) return;
+            eliminatedOrder.Add(racer);
+            RacerEliminated?.Invoke(racer);
+            // everybody left is out: end the round even without a winner
+            if (State == RaceState.Racing && ActiveCount() == 0) BeginFinishing(false);
+        }
+
+        void BeginFinishing(bool slowMotion)
+        {
+            if (finishing) return;
+            finishing = true;
+            SetState(RaceState.Finishing);
+            StartCoroutine(FinishSequence(slowMotion));
+        }
+
+        public int ActiveCount()
+        {
+            int n = 0;
+            foreach (Racer r in racers)
+            {
+                if (r != null && !r.HasFinished && !r.IsEliminated) n++;
+            }
+            return n;
+        }
+
+        bool RoundComplete()
+        {
+            if (ActiveCount() == 0) return true;
+            return !IsFinalRound && finishOrder.Count >= QualifyTarget;
+        }
+
+        IEnumerator FinishSequence(bool slowMotion)
+        {
+            if (slowMotion && winnerSlowMotion < 0.999f && slowMotionDuration > 0f)
             {
                 SetTimeScale(winnerSlowMotion);
                 yield return new WaitForSecondsRealtime(slowMotionDuration);
@@ -172,7 +257,7 @@ namespace ObstacleRace
             }
 
             float waited = 0f;
-            while (finishOrder.Count < racers.Count && waited < maxWaitAfterWinner)
+            while (!RoundComplete() && waited < maxWaitAfterWinner)
             {
                 waited += Time.deltaTime;
                 yield return null;
@@ -180,12 +265,46 @@ namespace ObstacleRace
 
             yield return new WaitForSeconds(resultsDelay);
             resultsTime = Time.time;
+            ResultsRealtime = Time.realtimeSinceStartup;
             SetState(RaceState.Results);
             ResultsShown?.Invoke();
         }
 
+        /// <summary>Qualified in this round (finished inside the qualification places).</summary>
+        public bool IsQualified(Racer racer)
+        {
+            return racer != null && racer.HasFinished && racer.Place <= QualifyTarget;
+        }
+
+        /// <summary>Results screen action: next round, or a new episode after the final.</summary>
+        public void Continue()
+        {
+            if (State != RaceState.Results) return;
+            if (!HasNextRound)
+            {
+                Restart();
+                return;
+            }
+            List<string> qualified = new List<string>();
+            foreach (Racer r in finishOrder)
+            {
+                if (IsQualified(r)) qualified.Add(r.displayName);
+            }
+            Tournament.Advance(qualified);
+            ReloadScene();
+        }
+
+        /// <summary>Restart the whole episode from round 1.</summary>
         public void Restart()
         {
+            Tournament.Reset();
+            ReloadScene();
+        }
+
+        void ReloadScene()
+        {
+            if (loading) return;
+            loading = true;
             SetTimeScale(1f);
             Scene scene = SceneManager.GetActiveScene();
             if (scene.buildIndex >= 0) SceneManager.LoadScene(scene.buildIndex);
@@ -220,7 +339,7 @@ namespace ObstacleRace
             return best;
         }
 
-        /// <summary>Finished racers in finish order, then the rest by distance.</summary>
+        /// <summary>Finished racers in finish order, then racers still running by distance, then the eliminated (latest first).</summary>
         public void GetStandings(List<Racer> result)
         {
             result.Clear();
@@ -228,10 +347,14 @@ namespace ObstacleRace
             standingsBuffer.Clear();
             foreach (Racer racer in racers)
             {
-                if (racer != null && !racer.HasFinished) standingsBuffer.Add(racer);
+                if (racer != null && !racer.HasFinished && !racer.IsEliminated) standingsBuffer.Add(racer);
             }
             standingsBuffer.Sort((a, b) => b.transform.position.z.CompareTo(a.transform.position.z));
             result.AddRange(standingsBuffer);
+            for (int i = eliminatedOrder.Count - 1; i >= 0; i--)
+            {
+                if (eliminatedOrder[i] != null && !result.Contains(eliminatedOrder[i])) result.Add(eliminatedOrder[i]);
+            }
         }
 
         public Racer GetLeader()
@@ -240,7 +363,7 @@ namespace ObstacleRace
             Racer leader = null;
             foreach (Racer racer in racers)
             {
-                if (racer == null) continue;
+                if (racer == null || racer.IsEliminated) continue;
                 if (leader == null || racer.transform.position.z > leader.transform.position.z) leader = racer;
             }
             return leader;

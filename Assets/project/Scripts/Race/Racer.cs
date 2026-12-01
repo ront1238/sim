@@ -4,15 +4,16 @@ using UnityEngine;
 namespace ObstacleRace
 {
     /// <summary>
-    /// AI racer: runs along +Z, picks lanes to avoid barriers and overtake slower racers,
-    /// waits for moving platforms, gets knocked down by hazards (Fall -> GetUp -> Running),
-    /// respawns at the last checkpoint after falling off the course.
+    /// AI racer: runs along +Z, picks lanes to avoid barriers, gaps and slower racers,
+    /// stops at a safe waiting point in front of moving platforms (idle pose, no running in place),
+    /// gets knocked down by hazards (Fall -> GetUp -> Running) and is ELIMINATED after falling
+    /// into the water (no teleport back). A racer that is physically stuck is still put back on track.
     /// The prefab pivot is at the feet.
     /// </summary>
     [RequireComponent(typeof(Rigidbody), typeof(CapsuleCollider))]
     public class Racer : MonoBehaviour
     {
-        public enum RacerState { Idle, Running, Knocked, Respawning, Finished }
+        public enum RacerState { Idle, Running, Knocked, Respawning, Finished, Eliminated }
 
         [Header("Identity")]
         public string displayName = "Racer";
@@ -37,7 +38,14 @@ namespace ObstacleRace
         [Tooltip("Max ledge the racer hops onto.")]
         public float maxStepUp = 0.3f;
         public float hopSpeed = 3.2f;
-        public float maxWaitTime = 8f;
+        [Tooltip("After waiting this long the racer tries another lane.")]
+        public float maxWaitTime = 25f;
+        [Tooltip("Distance kept to an unsafe edge while waiting for a platform.")]
+        public float waitMargin = 0.55f;
+        [Tooltip("How long the way ahead has to stay safe before the racer leaves the waiting point.")]
+        public float resumeDelay = 0.2f;
+        [Tooltip("A platform moving away (+Z) faster than this is not boarded.")]
+        public float leavingPlatformSpeed = 0.8f;
 
         [Header("Knockdown")]
         public float fallDuration = 1.4f;
@@ -54,6 +62,7 @@ namespace ObstacleRace
         public string hitTrigger = "hit";
         public string runSpeedParameter = "RunSpeed";
         public string runStateName = "Running";
+        public string waitingParameter = "Waiting";
         public float animationReferenceSpeed = 5f;
         public float minRunAnimSpeed = 0.35f;
         public float turnSharpness = 10f;
@@ -66,6 +75,14 @@ namespace ObstacleRace
         public bool HasFinished { get; private set; }
         public bool IsWaiting { get; private set; }
         public bool IsDown => State == RacerState.Knocked || State == RacerState.Respawning;
+        public bool IsEliminated => State == RacerState.Eliminated;
+        public bool IsCelebrating => HasFinished && State == RacerState.Finished && Place == 1;
+        public float EliminatedTime { get; private set; }
+        public float LastHitTime { get; private set; } = -100f;
+        public float LastBumpTime { get; private set; } = -100f;
+        public float WaitingSince { get; private set; }
+        /// <summary>Stable 0..1 value used for small individual differences.</summary>
+        public float Personality => noiseSeed / 100f;
         public Vector3 Velocity => body != null ? body.linearVelocity : Vector3.zero;
         public float Progress => manager != null ? manager.GetProgress(transform.position) : transform.position.z;
 
@@ -93,6 +110,11 @@ namespace ObstacleRace
         int runStateHash;
         bool hasHitParam;
         bool hasRunSpeedParam;
+        int waitingHash;
+        bool hasWaitingParam;
+        bool holding;
+        float safeTimer;
+        float nextHop;
         readonly RaycastHit[] hits = new RaycastHit[24];
 
         void Awake()
@@ -110,6 +132,8 @@ namespace ObstacleRace
             hitHash = Animator.StringToHash(hitTrigger);
             runSpeedHash = Animator.StringToHash(runSpeedParameter);
             runStateHash = Animator.StringToHash(runStateName);
+            waitingHash = Animator.StringToHash(waitingParameter);
+            resumeDelay += Random.Range(0f, 0.25f); // individual reaction time
         }
 
         void Start()
@@ -125,6 +149,7 @@ namespace ObstacleRace
                     {
                         if (p.nameHash == hitHash && p.type == AnimatorControllerParameterType.Trigger) hasHitParam = true;
                         if (p.nameHash == runSpeedHash && p.type == AnimatorControllerParameterType.Float) hasRunSpeedParam = true;
+                        if (p.nameHash == waitingHash && p.type == AnimatorControllerParameterType.Bool) hasWaitingParam = true;
                     }
                 }
             }
@@ -156,8 +181,34 @@ namespace ObstacleRace
 
         public void Respawn()
         {
-            if (HasFinished || State == RacerState.Respawning) return;
+            if (HasFinished || State == RacerState.Respawning || State == RacerState.Eliminated) return;
             StartCoroutine(RespawnRoutine());
+        }
+
+        /// <summary>Fell into the water / off the course: out of the race, no respawn.</summary>
+        public void Eliminate()
+        {
+            if (HasFinished || State == RacerState.Eliminated) return;
+            StopAllCoroutines();
+            State = RacerState.Eliminated;
+            IsWaiting = false;
+            holding = false;
+            EliminatedTime = Time.time;
+            LastHitTime = Time.time;
+            body.isKinematic = false;
+            if (animator != null && hasHitParam) animator.SetTrigger(hitHash);
+            if (manager == null) manager = RaceManager.Instance;
+            if (manager != null) manager.NotifyEliminated(this);
+            StartCoroutine(SinkRoutine());
+        }
+
+        IEnumerator SinkRoutine()
+        {
+            yield return new WaitForSeconds(2.5f);
+            body.linearVelocity = Vector3.zero;
+            body.isKinematic = true;
+            capsule.enabled = false;
+            if (visual != null && visual != transform) visual.gameObject.SetActive(false);
         }
 
         public void Knock(Vector3 velocityChange)
@@ -167,6 +218,8 @@ namespace ObstacleRace
             stateTimer = 0f;
             Knockdowns++;
             IsWaiting = false;
+            holding = false;
+            LastHitTime = Time.time;
             Vector3 v = body.linearVelocity;
             body.linearVelocity = new Vector3(velocityChange.x, Mathf.Max(0f, v.y) + velocityChange.y, velocityChange.z);
             if (animator != null && hasHitParam) animator.SetTrigger(hitHash);
@@ -183,9 +236,16 @@ namespace ObstacleRace
             float dt = Time.fixedDeltaTime;
             Vector3 pos = body.position;
 
+            if (State == RacerState.Eliminated)
+            {
+                Vector3 ev = body.linearVelocity;
+                body.linearVelocity = new Vector3(ev.x * 0.97f, Mathf.Max(ev.y, -6f), ev.z * 0.97f);
+                return;
+            }
+
             if (manager != null && pos.y < manager.killY)
             {
-                Respawn();
+                Eliminate();
                 return;
             }
 
@@ -209,27 +269,49 @@ namespace ObstacleRace
 
                     UpdateLane(pos);
                     float target = CurrentTargetSpeed();
-                    bool safe = CheckGroundAhead(pos, horizontal.magnitude, out bool hop);
-                    if (!safe && grounded)
+                    float edge = DistanceToUnsafe(pos, horizontal.magnitude, out bool hop);
+                    bool unsafeAhead = edge < float.MaxValue;
+                    safeTimer = unsafeAhead ? 0f : safeTimer + dt;
+                    float lateral = Mathf.Clamp((laneX - pos.x) * steering, -lateralSpeed, lateralSpeed);
+
+                    if (grounded && (unsafeAhead || (holding && safeTimer < resumeDelay)))
                     {
-                        waitTimer += dt;
-                        if (waitTimer < maxWaitTime)
+                        // room left until the waiting point in front of the edge
+                        float room = unsafeAhead ? edge - capsule.radius - waitMargin : 0f;
+                        if (!holding && room > 0.3f)
                         {
-                            target = 0f;
-                            IsWaiting = true;
+                            // approach: brake so that the racer stops right at the waiting point
+                            target = Mathf.Min(target, Mathf.Sqrt(2f * braking * 0.5f * room));
+                        }
+                        else
+                        {
+                            if (!holding)
+                            {
+                                holding = true;
+                                WaitingSince = Time.time;
+                            }
+                            waitTimer += dt;
+                            // stand still relative to the ground; step back if pushed past the point
+                            target = room < -0.05f ? Mathf.Max(-1.2f, room * 3f) : 0f;
+                            if (waitTimer >= maxWaitTime)
+                            {
+                                waitTimer = 0f;
+                                ForceLaneChange();
+                            }
                         }
                     }
                     else
                     {
+                        holding = false;
                         waitTimer = 0f;
                     }
+                    IsWaiting = holding;
 
-                    float lateral = Mathf.Clamp((laneX - pos.x) * steering, -lateralSpeed, lateralSpeed);
                     Vector3 desired = new Vector3(lateral, 0f, target) + surfaceH;
                     float rate = desired.sqrMagnitude < horizontal.sqrMagnitude ? braking : acceleration;
                     if (!grounded) rate *= airControl;
                     horizontal = Vector3.MoveTowards(horizontal, desired, rate * dt);
-                    if (grounded && hop && v.y < hopSpeed * 0.5f) v.y = hopSpeed;
+                    if (grounded && hop && !holding && v.y < hopSpeed * 0.5f) v.y = hopSpeed;
                     UpdateStuck(pos, dt);
                     break;
                 }
@@ -248,6 +330,12 @@ namespace ObstacleRace
                     float lateral = Mathf.Clamp((laneX - pos.x) * steering, -lateralSpeed, lateralSpeed);
                     Vector3 desired = new Vector3(lateral, 0f, forward) + surfaceH;
                     horizontal = Vector3.MoveTowards(horizontal, desired, braking * 0.5f * dt);
+                    // podium places celebrate with little jumps
+                    if (Place <= 3 && grounded && remaining <= 0.5f && Time.time >= nextHop && v.y < 0.5f)
+                    {
+                        v.y = Place == 1 ? 3.4f + Personality * 0.6f : 2.2f;
+                        nextHop = Time.time + 0.9f + Personality * 0.5f;
+                    }
                     break;
                 }
             }
@@ -258,7 +346,7 @@ namespace ObstacleRace
 
         void Update()
         {
-            if (visual != null && State != RacerState.Knocked && State != RacerState.Respawning)
+            if (visual != null && State != RacerState.Knocked && State != RacerState.Respawning && State != RacerState.Eliminated)
             {
                 Vector3 h = Velocity;
                 h.y = 0f;
@@ -279,6 +367,14 @@ namespace ObstacleRace
                 float animSpeed = Mathf.Clamp(h.magnitude / Mathf.Max(0.1f, animationReferenceSpeed), minRunAnimSpeed, 1.6f);
                 animator.SetFloat(runSpeedHash, animSpeed, 0.15f, Time.deltaTime);
             }
+
+            if (animator != null && hasWaitingParam)
+            {
+                Vector3 h = Velocity;
+                h.y = 0f;
+                bool idle = State == RacerState.Idle || IsWaiting || (State == RacerState.Finished && h.sqrMagnitude < 0.3f);
+                animator.SetBool(waitingHash, idle);
+            }
         }
 
         void OnCollisionEnter(Collision collision) => TryHit(collision);
@@ -286,6 +382,8 @@ namespace ObstacleRace
 
         void TryHit(Collision collision)
         {
+            if (collision.rigidbody != null && collision.rigidbody != body && collision.relativeVelocity.sqrMagnitude > 4f
+                && collision.rigidbody.GetComponent<Racer>() != null) LastBumpTime = Time.time;
             if (State != RacerState.Running || Time.time < invulnerableUntil) return;
             Hazard hazard = collision.collider.GetComponentInParent<Hazard>();
             if (hazard == null || collision.contactCount == 0) return;
@@ -313,6 +411,8 @@ namespace ObstacleRace
 
             float strength = hazard.knockbackForce + hazardVelocity.magnitude * 0.25f;
             Knock(dir * strength + Vector3.up * hazard.upwardForce);
+            // bounced off something solid that does not move (e.g. a locked door): try another lane
+            if (hazardVelocity.sqrMagnitude < 0.04f) ForceLaneChange();
         }
 
         void Recover()
@@ -407,16 +507,27 @@ namespace ObstacleRace
         Vector3 GetSurfaceVelocity()
         {
             if (!grounded || groundCollider == null) return Vector3.zero;
+            SurfaceFlow flow = groundCollider.GetComponent<SurfaceFlow>();
+            if (flow != null) return flow.velocity;
             KinematicMover mover = groundCollider.GetComponentInParent<KinematicMover>();
             if (mover == null || groundCollider.GetComponentInParent<Hazard>() != null) return Vector3.zero;
             return mover.GetPointVelocity(groundPoint);
         }
 
-        bool CheckGroundAhead(Vector3 pos, float speed, out bool hop)
+        KinematicMover CurrentMover()
+        {
+            if (!grounded || groundCollider == null) return null;
+            return groundCollider.GetComponentInParent<KinematicMover>();
+        }
+
+        /// <summary>
+        /// Distance along +Z to the first point where the racer must not step (gap, drop, a platform that is
+        /// leaving or too high). float.MaxValue when the way ahead is safe within the braking range.
+        /// </summary>
+        float DistanceToUnsafe(Vector3 pos, float speed, out bool hop)
         {
             hop = false;
             Vector3 forward = Vector3.forward;
-
             if (grounded)
             {
                 float reach = capsule.radius + 0.35f;
@@ -425,15 +536,41 @@ namespace ObstacleRace
                 hop = low && !high;
             }
 
-            float stopDistance = speed * speed / (2f * Mathf.Max(1f, braking));
-            float probe = capsule.radius + 0.35f + stopDistance;
-            Vector3 origin = pos + forward * probe + Vector3.up * 1.6f;
-            if (!RaycastWorld(origin, Vector3.down, 1.6f + maxStepDown + 0.6f, true, out RaycastHit hit)) return false;
+            KinematicMover current = CurrentMover();
+            float stopDistance = speed * speed / Mathf.Max(1f, braking);
+            float start = capsule.radius + 0.25f;
+            float range = start + stopDistance + waitMargin + 1.2f;
+            for (float d = start; d <= range; d += 0.3f)
+            {
+                if (!IsSafeGround(pos, pos + forward * d, current)) return d;
+            }
+            return float.MaxValue;
+        }
 
+        bool IsSafeGround(Vector3 pos, Vector3 point, KinematicMover current)
+        {
+            Vector3 origin = new Vector3(point.x, pos.y + 1.6f, point.z);
+            if (!RaycastWorld(origin, Vector3.down, 1.6f + maxStepDown + 0.6f, true, out RaycastHit hit)) return false;
             float dy = hit.point.y - pos.y;
             if (dy < -maxStepDown) return false;
-            if (dy > maxStepUp + 0.05f && hit.collider.GetComponentInParent<KinematicMover>() != null) return false;
+            KinematicMover mover = hit.collider.GetComponentInParent<KinematicMover>();
+            if (mover != null && mover != current)
+            {
+                if (dy > maxStepUp + 0.05f) return false;
+                if (mover.GetPointVelocity(hit.point).z > leavingPlatformSpeed) return false; // platform is leaving
+            }
             return true;
+        }
+
+        bool LateralPathClear(Vector3 pos, float lane)
+        {
+            KinematicMover current = CurrentMover();
+            float dir = Mathf.Sign(lane - pos.x);
+            for (float x = pos.x + dir * 0.5f; dir * (lane - x) > 0f; x += dir * 0.5f)
+            {
+                if (!IsSafeGround(pos, new Vector3(x, pos.y, pos.z + 0.6f), current)) return false;
+            }
+            return IsSafeGround(pos, new Vector3(lane, pos.y, pos.z + 0.6f), current);
         }
 
         void UpdateLane(Vector3 pos)
@@ -448,6 +585,7 @@ namespace ObstacleRace
             foreach (float lane in manager.lanes)
             {
                 bool isCurrent = Mathf.Abs(lane - laneX) < 0.01f;
+                if (!isCurrent && grounded && !LateralPathClear(pos, lane)) continue;
                 float free = isCurrent ? currentFree : FreeDistance(lane, pos);
                 float score = free - Mathf.Abs(lane - pos.x) * 0.4f + (isCurrent ? 0.75f : 0f);
                 if (score > bestScore)
@@ -488,6 +626,16 @@ namespace ObstacleRace
                 }
                 if (h.distance < nearest) nearest = h.distance;
             }
+            // lanes that end in water / a gap count as blocked at the edge
+            KinematicMover current = CurrentMover();
+            for (float d = 1.5f; d < nearest; d += 1.5f)
+            {
+                if (!IsSafeGround(pos, new Vector3(x, pos.y, pos.z + d), current))
+                {
+                    nearest = Mathf.Max(0.1f, d - 1f);
+                    break;
+                }
+            }
             return nearest;
         }
 
@@ -512,9 +660,11 @@ namespace ObstacleRace
         void ForceLaneChange()
         {
             if (manager == null || manager.lanes == null || manager.lanes.Length < 2) return;
-            for (int attempt = 0; attempt < 8; attempt++)
+            Vector3 pos = body.position;
+            for (int attempt = 0; attempt < 12; attempt++)
             {
                 float lane = manager.lanes[Random.Range(0, manager.lanes.Length)];
+                if (attempt < 8 && !LateralPathClear(pos, lane)) continue;
                 if (Mathf.Abs(lane - laneX) > 0.01f)
                 {
                     laneX = lane;

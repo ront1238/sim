@@ -16,6 +16,10 @@ namespace ObstacleRace.EditorTools
             BuildWindmill(99f, 2.5f, -75f);
             BuildSpinner(105f);
             BuildFinalHammers(126f);
+            BuildBridges();
+            BuildConveyors();
+            BuildDoorWall(188f, "DoorWall_A");
+            BuildDoorWall(198f, "DoorWall_B");
         }
 
         static T Moving<T>(string name, Vector3 position) where T : KinematicMover
@@ -231,6 +235,79 @@ namespace ObstacleRace.EditorTools
             }
         }
 
+        /// <summary>V2: three narrow bridges over the water with sweeping bars. Knocked off = eliminated.</summary>
+        static void BuildBridges()
+        {
+            const float z0 = 134f, z1 = 160f;
+            Material deck = Mat("BridgeDeck", new Color(0.35f, 0.8f, 1f), 0.45f);
+            foreach (float x in new[] { -3f, 0f, 3f })
+            {
+                Box("Bridge", track, new Vector3(x, TopY - 0.25f, (z0 + z1) * 0.5f), new Vector3(2.4f, 0.5f, z1 - z0), deck);
+                foreach (float s in new[] { -1f, 1f })
+                    Box("BridgeEdge", track, new Vector3(x + s * 1.15f, TopY + 0.005f, (z0 + z1) * 0.5f), new Vector3(0.1f, 0.02f, z1 - z0), mHazard, false);
+                for (float z = z0 + 4f; z < z1; z += 7f)
+                    Cyl("BridgePier", decor, new Vector3(x, (TopY - 0.5f - 3.4f) * 0.5f, z), 0.3f, TopY + 2.9f, mMetal, false);
+            }
+            BuildBridgeSweeper(-1.5f, 143f, 75f);
+            BuildBridgeSweeper(1.5f, 152f, -85f);
+        }
+
+        static void BuildBridgeSweeper(float x, float z, float speed)
+        {
+            Cyl("SweeperPillar", decor, new Vector3(x, (TopY + 1.1f - 3.4f) * 0.5f, z), 0.22f, TopY + 1.1f + 3.4f, mDark, false);
+            Rotator rot = Moving<Rotator>("BridgeSweeper", new Vector3(x, TopY, z));
+            rot.axis = Vector3.up;
+            rot.degreesPerSecond = speed;
+            MakeHazard(rot.gameObject, 4.5f, 2.5f);
+            Transform t = rot.transform;
+            Box("Arm", t, new Vector3(x, TopY + 0.6f, z), new Vector3(5.6f, 0.3f, 0.3f), mHazardRed);
+            Ball("ArmEnd", t, new Vector3(x - 2.8f, TopY + 0.6f, z), 0.3f, mHazard, true);
+            Ball("ArmEnd", t, new Vector3(x + 2.8f, TopY + 0.6f, z), 0.3f, mHazard, true);
+            Cyl("SweeperCap", t, new Vector3(x, TopY + 0.85f, z), 0.35f, 0.25f, mGlow, false);
+        }
+
+        /// <summary>V2: four conveyor belts, the outer ones push forward, the inner ones backward.</summary>
+        static void BuildConveyors()
+        {
+            const float z0 = 160f, z1 = 182f;
+            float w = HalfWidth * 2f / 4f;
+            for (int i = 0; i < 4; i++)
+            {
+                float x = -HalfWidth + w * (i + 0.5f);
+                bool forward = i == 0 || i == 3;
+                Material m = Mat(forward ? "BeltForward" : "BeltBackward", forward ? new Color(0.3f, 0.9f, 0.45f) : new Color(1f, 0.4f, 0.35f), 0.4f, 0f, texStripes);
+                GameObject belt = Box("ConveyorBelt", track, new Vector3(x, TopY - 0.25f, (z0 + z1) * 0.5f), new Vector3(w, 0.5f, z1 - z0), m);
+                SurfaceFlow flow = belt.AddComponent<SurfaceFlow>();
+                flow.velocity = new Vector3(0f, 0f, forward ? 2.4f : -2f);
+                flow.textureScale = 0.25f;
+                for (float z = z0 + 3f; z < z1; z += 8f)
+                    Cyl("BeltPier", decor, new Vector3(x, (TopY - 0.5f - 3.4f) * 0.5f, z), 0.3f, TopY + 2.9f, mMetal, false);
+            }
+        }
+
+        /// <summary>V2: wall of five doors; two random ones break, the others bounce racers back.</summary>
+        static void BuildDoorWall(float z, string name)
+        {
+            Transform wall = Node(name, obstacles, new Vector3(0f, TopY, z));
+            wall.gameObject.AddComponent<DoorWall>().breakableCount = 2;
+            const float post = 0.2f, height = 2.6f;
+            float door = (HalfWidth * 2f - post * 6f) / 5f;
+            Material doorMat = Mat("Door", new Color(0.55f, 0.35f, 0.95f), 0.5f);
+            for (int i = 0; i <= 5; i++)
+            {
+                float px = -HalfWidth + post * 0.5f + i * (door + post);
+                GameObject p = Box("DoorPost", wall, new Vector3(px, TopY + height * 0.5f, z), new Vector3(post, height, 0.5f), mDark);
+                p.AddComponent<Blocker>();
+            }
+            Box("DoorLintel", wall, new Vector3(0f, TopY + height + 0.25f, z), new Vector3(HalfWidth * 2f, 0.5f, 0.6f), mBanner, false);
+            for (int i = 0; i < 5; i++)
+            {
+                float dx = -HalfWidth + post + door * 0.5f + i * (door + post);
+                GameObject d = Box("Door" + i, wall, new Vector3(dx, TopY + height * 0.5f, z), new Vector3(door - 0.04f, height - 0.05f, 0.3f), doorMat);
+                d.AddComponent<BreakableDoor>();
+            }
+        }
+
         // ------------------------------------------------------------------ environment
 
         static void BuildEnvironment()
@@ -238,9 +315,10 @@ namespace ObstacleRace.EditorTools
             // flags and balloons along the track
             Material[] flagMats = { mPadPink, mPadCyan, mPadLime, mPadOrange, mBanner };
             int k = 0;
-            for (float z = -12f; z < 152f; z += 12f)
+            for (float z = -12f; z < EndZ - 2f; z += 12f)
             {
                 if (z > 44f && z < 64f) continue;
+                if (z > 132f && z < 162f) continue; // bridges over the water
                 float baseY = z > 118f ? TopY : z > 110f ? (z - 110f) / 8f * TopY : 0f;
                 foreach (float side in new[] { -1f, 1f })
                 {
@@ -254,7 +332,7 @@ namespace ObstacleRace.EditorTools
             for (int i = 0; i < 14; i++)
             {
                 float side = i % 2 == 0 ? -1f : 1f;
-                Vector3 p = new Vector3(side * Range(8.5f, 10f), Range(4.5f, 7.5f), Range(-10f, 150f));
+                Vector3 p = new Vector3(side * Range(8.5f, 10f), Range(4.5f, 7.5f), Range(-10f, EndZ - 10f));
                 Oscillator bob = Moving<Oscillator>("Balloon", p);
                 bob.transform.SetParent(decor, true);
                 bob.offset = new Vector3(0f, Range(0.3f, 0.6f), 0f);
@@ -308,8 +386,8 @@ namespace ObstacleRace.EditorTools
 
         static void BuildStands()
         {
-            Transform stands = Node("Stands", decor, new Vector3(13f, 0f, 129f));
-            Box("StandBase", stands, new Vector3(14.5f, -1.4f, 129f), new Vector3(10f, 3.8f, 34f), mDark, false);
+            Transform stands = Node("Stands", decor, new Vector3(13f, 0f, 197f));
+            Box("StandBase", stands, new Vector3(14.5f, -1.4f, 197f), new Vector3(10f, 3.8f, 34f), mDark, false);
             Material[] shirts =
             {
                 Mat("Fan_Red", new Color(0.92f, 0.25f, 0.22f), 0.3f), Mat("Fan_Blue", new Color(0.2f, 0.5f, 0.95f), 0.3f),
@@ -321,8 +399,8 @@ namespace ObstacleRace.EditorTools
             {
                 float top = 0.9f + tier * 0.8f;
                 float x0 = 10f + tier * 2f;
-                Box("Tier" + tier, stands, new Vector3((x0 + 19.5f) * 0.5f, (top + 0.5f) * 0.5f, 129f), new Vector3(19.5f - x0, top - 0.5f, 34f), mStand, false);
-                for (float z = 113.5f; z < 145f; z += 1.5f)
+                Box("Tier" + tier, stands, new Vector3((x0 + 19.5f) * 0.5f, (top + 0.5f) * 0.5f, 197f), new Vector3(19.5f - x0, top - 0.5f, 34f), mStand, false);
+                for (float z = 181.5f; z < 213f; z += 1.5f)
                 {
                     if (rng.NextDouble() < 0.18) continue;
                     Vector3 p = new Vector3(x0 + 1f + Range(-0.2f, 0.2f), top, z + Range(-0.2f, 0.2f));
@@ -339,8 +417,8 @@ namespace ObstacleRace.EditorTools
                         Box("Arms", fan.transform, p + Vector3.up * 1.45f, new Vector3(0.12f, 0.12f, 0.9f), shirt, false, Quaternion.Euler(0f, 0f, 0f));
                 }
             }
-            Box("StandRoof", stands, new Vector3(16f, 6.8f, 129f), new Vector3(8f, 0.3f, 35f), mBanner, false, Quaternion.Euler(0f, 0f, -8f));
-            for (float z = 112f; z <= 146f; z += 8.5f)
+            Box("StandRoof", stands, new Vector3(16f, 6.8f, 197f), new Vector3(8f, 0.3f, 35f), mBanner, false, Quaternion.Euler(0f, 0f, -8f));
+            for (float z = 180f; z <= 214f; z += 8.5f)
                 Cyl("RoofPost", stands, new Vector3(19.3f, 3.3f, z), 0.2f, 6.6f, mWhite, false);
         }
 
