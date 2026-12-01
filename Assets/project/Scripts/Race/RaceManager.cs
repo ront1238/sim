@@ -152,7 +152,7 @@ namespace ObstacleRace
             if (State == RaceState.Intro && confirm) skipIntro = true;
             if (State == RaceState.Results)
             {
-                if (confirm || RaceInput.GetKeyDown(KeyCode.N)) Continue();
+                if (confirm) Continue();
                 else if (HasNextRound && autoNextRoundDelay > 0f && Time.realtimeSinceStartup - ResultsRealtime >= autoNextRoundDelay) Continue();
             }
         }
