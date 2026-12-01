@@ -20,7 +20,8 @@ namespace ObstacleRace.EditorTools
         public const string ScenePath = "Assets/project/Scenes/ObstacleRace.unity";
 
         const float HalfWidth = 6.25f;
-        const float FinishZ = 136.5f;
+        const float FinishZ = 214f;
+        const float EndZ = 230f;
         const float TopY = 1f; // height of the final platform after the ramp
 
         static readonly float[] Lanes = { -4.5f, -3f, -1.5f, 0f, 1.5f, 3f, 4.5f };
@@ -403,7 +404,9 @@ namespace ObstacleRace.EditorTools
             Floor("Pendulums", 20f, 46f, 0f, new Color(0.2f, 0.72f, 0.68f));
             Floor("Slalom", 62f, 86f, 0f, new Color(1f, 0.6f, 0.25f));
             Floor("Windmills", 86f, 110f, 0f, new Color(0.95f, 0.4f, 0.6f));
-            Floor("Final", 118f, 154f, TopY, new Color(0.3f, 0.55f, 0.95f));
+            Floor("Final", 118f, 134f, TopY, new Color(0.3f, 0.55f, 0.95f));
+            // 134 -> 160: narrow bridges over the water (built in BuildBridges), 160 -> 182: conveyor belts
+            Floor("Doors", 182f, EndZ, TopY, new Color(0.98f, 0.75f, 0.2f));
 
             // ramp 110 -> 118 rising to TopY
             float rampLen = 8f;
@@ -434,7 +437,8 @@ namespace ObstacleRace.EditorTools
                 Quaternion r = rampRot;
                 Vector3 c = new Vector3(side * (HalfWidth + 0.25f), TopY * 0.5f + 0.45f, 114f);
                 Box("RampRail", track, c, new Vector3(0.5f, 0.9f, slopeLen), mRail, true, r);
-                Rail(side, 118f, 154f, TopY);
+                Rail(side, 118f, 134f, TopY);
+                Rail(side, 160f, EndZ, TopY);
             }
             // pit rails stand on posts
             for (float z = 48f; z < 62f; z += 4f)
@@ -443,17 +447,17 @@ namespace ObstacleRace.EditorTools
                 Cyl("PitPost", decor, new Vector3(HalfWidth + 0.25f, -1.6f, z), 0.2f, 3.2f, mMetal, false);
             }
             // end wall
-            Box("EndWall", track, new Vector3(0f, TopY + 1f, 154.3f), new Vector3(HalfWidth * 2f + 1f, 2f, 0.6f), mRail);
+            Box("EndWall", track, new Vector3(0f, TopY + 1f, EndZ + 0.3f), new Vector3(HalfWidth * 2f + 1f, 2f, 0.6f), mRail);
 
             // water and kill zone
             GameObject water = Prim(PrimitiveType.Plane, "Water", decor, new Vector3(0f, -3.2f, 70f), Quaternion.identity, new Vector3(90f, 1f, 90f), mWater, false);
             water.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
             GameObject kill = new GameObject("KillZone_Water");
             kill.transform.SetParent(track, false);
-            kill.transform.position = new Vector3(0f, -2.6f, 70f);
+            kill.transform.position = new Vector3(0f, -2.6f, 105f);
             BoxCollider kc = kill.AddComponent<BoxCollider>();
             kc.isTrigger = true;
-            kc.size = new Vector3(60f, 1f, 260f);
+            kc.size = new Vector3(60f, 1f, 340f);
             kill.AddComponent<KillZone>();
         }
 
@@ -513,10 +517,10 @@ namespace ObstacleRace.EditorTools
             trigger.AddComponent<FinishLine>();
 
             // podium (decorative)
-            Transform podium = Node("Podium", finish, new Vector3(0f, TopY, 149f));
-            Box("Podium_1", podium, new Vector3(0f, TopY + 0.45f, 149f), new Vector3(2.2f, 0.9f, 2f), Mat("Gold", new Color(1f, 0.8f, 0.2f), 0.8f, 0.9f));
-            Box("Podium_2", podium, new Vector3(-2.3f, TopY + 0.3f, 149f), new Vector3(2.2f, 0.6f, 2f), Mat("Silver", new Color(0.8f, 0.82f, 0.86f), 0.8f, 0.9f));
-            Box("Podium_3", podium, new Vector3(2.3f, TopY + 0.2f, 149f), new Vector3(2.2f, 0.4f, 2f), Mat("Bronze", new Color(0.8f, 0.5f, 0.25f), 0.7f, 0.9f));
+            Transform podium = Node("Podium", finish, new Vector3(0f, TopY, 226f));
+            Box("Podium_1", podium, new Vector3(0f, TopY + 0.45f, 226f), new Vector3(2.2f, 0.9f, 2f), Mat("Gold", new Color(1f, 0.8f, 0.2f), 0.8f, 0.9f));
+            Box("Podium_2", podium, new Vector3(-2.3f, TopY + 0.3f, 226f), new Vector3(2.2f, 0.6f, 2f), Mat("Silver", new Color(0.8f, 0.82f, 0.86f), 0.8f, 0.9f));
+            Box("Podium_3", podium, new Vector3(2.3f, TopY + 0.2f, 226f), new Vector3(2.2f, 0.4f, 2f), Mat("Bronze", new Color(0.8f, 0.5f, 0.25f), 0.7f, 0.9f));
             Label("1", podium, new Vector3(0f, TopY + 0.45f, 147.98f), 0f, 0.07f, Color.white);
             Label("2", podium, new Vector3(-2.3f, TopY + 0.3f, 147.98f), 0f, 0.05f, Color.white);
             Label("3", podium, new Vector3(2.3f, TopY + 0.2f, 147.98f), 0f, 0.04f, Color.white);
@@ -595,7 +599,7 @@ namespace ObstacleRace.EditorTools
         static void BuildCheckpoints()
         {
             Transform parent = Node("Checkpoints", track, Vector3.zero);
-            float[] zs = { 20f, 42f, 64f, 87f, 108.5f, 121f };
+            float[] zs = { 20f, 42f, 64f, 87f, 108.5f, 121f, 162f, 184f, 202f };
             for (int i = 0; i < zs.Length; i++)
             {
                 float y = zs[i] > 118f ? TopY : 0f;
