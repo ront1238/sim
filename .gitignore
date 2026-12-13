@@ -8,6 +8,7 @@ UserSettings/
 .vs/
 .vscode/
 *.csproj
+!/Tools/ObstacleRace.Checks/ObstacleRace.Checks.csproj
 *.sln
 *.slnx
 *.user

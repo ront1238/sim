@@ -7,6 +7,7 @@ namespace ObstacleRace
     /// (so physics contacts are correct) and can report the velocity of any point on the object
     /// (used for knockback direction and for carrying racers on moving platforms).
     /// </summary>
+    [DefaultExecutionOrder(-100)]
     [RequireComponent(typeof(Rigidbody))]
     public abstract class KinematicMover : MonoBehaviour
     {
@@ -20,6 +21,18 @@ namespace ObstacleRace
         Quaternion baseRotation;
         Matrix4x4 previousPose;
         Matrix4x4 currentPose;
+        Vector3 stepStart;
+        float stepStartTime;
+        internal Vector3 StepVelocity { get; private set; }
+
+        // Current collider queries use the start pose until the next physics simulation.
+        // Future poses use the same clock and phase as MovePosition (not render time).
+        internal Vector3 PositionAtStepStart(float secondsAhead)
+        {
+            if (secondsAhead <= 0f) return stepStart;
+            Evaluate(stepStartTime + secondsAhead * speed, out Vector3 pos, out _);
+            return pos;
+        }
 
         protected Vector3 BasePosition => basePosition;
         protected Quaternion BaseRotation => baseRotation;
@@ -34,7 +47,10 @@ namespace ObstacleRace
             baseRotation = transform.rotation;
 
             Evaluate(CurrentTime(), out Vector3 pos, out Quaternion rot);
-            transform.SetPositionAndRotation(pos, rot);
+            body.position = pos;
+            body.rotation = rot;
+            stepStart = pos;
+            stepStartTime = CurrentTime();
             currentPose = Matrix4x4.TRS(pos, rot, transform.lossyScale);
             previousPose = currentPose;
         }
@@ -46,6 +62,9 @@ namespace ObstacleRace
         void FixedUpdate()
         {
             Evaluate(CurrentTime(), out Vector3 pos, out Quaternion rot);
+            stepStart = body.position;
+            stepStartTime = CurrentTime() - Time.fixedDeltaTime * speed;
+            StepVelocity = (pos - stepStart) / Time.fixedDeltaTime;
             body.MovePosition(pos);
             body.MoveRotation(rot);
             previousPose = currentPose;

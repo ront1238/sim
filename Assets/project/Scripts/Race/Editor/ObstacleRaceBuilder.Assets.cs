@@ -253,20 +253,14 @@ namespace ObstacleRace.EditorTools
             if (run == null || fall == null || getUp == null)
                 throw new System.Exception("Obstacle Race: Mixamo clips not found (Running / Fall / GetUp).");
 
-            const float IdlePoseTime = 0.97f; // standing end frame of the GetUp clip
-            if (AssetDatabase.LoadAssetAtPath<Object>(ControllerPath) != null) AssetDatabase.DeleteAsset(ControllerPath);
-            AnimatorController ctrl = AnimatorController.CreateAnimatorControllerAtPath(ControllerPath);
-            ctrl.AddParameter("hit", AnimatorControllerParameterType.Trigger);
-            ctrl.AddParameter("RunSpeed", AnimatorControllerParameterType.Float);
-            ctrl.AddParameter("Waiting", AnimatorControllerParameterType.Bool);
-            ctrl.AddParameter("IdlePose", AnimatorControllerParameterType.Float);
-            AnimatorControllerParameter[] ps = ctrl.parameters;
-            foreach (AnimatorControllerParameter p in ps)
-            {
-                if (p.name == "RunSpeed") p.defaultFloat = 1f;
-                if (p.name == "IdlePose") p.defaultFloat = IdlePoseTime;
-            }
-            ctrl.parameters = ps;
+            const float IdlePoseTime = 0.97f;
+            AnimatorController ctrl = AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerPath);
+            if (ctrl == null) ctrl = AnimatorController.CreateAnimatorControllerAtPath(ControllerPath);
+            EnsureParameter(ctrl, "hit", AnimatorControllerParameterType.Trigger);
+            EnsureParameter(ctrl, "RunSpeed", AnimatorControllerParameterType.Float, 1f);
+            EnsureParameter(ctrl, "Waiting", AnimatorControllerParameterType.Bool, defaultBool: true);
+            EnsureParameter(ctrl, "IdlePose", AnimatorControllerParameterType.Float, IdlePoseTime);
+            EnsureParameter(ctrl, "Waterborne", AnimatorControllerParameterType.Bool);
 
             const float fallExit = 0.92f;
             const float getUpExit = 0.9f;
@@ -274,48 +268,51 @@ namespace ObstacleRace.EditorTools
             float speed = Mathf.Max(1f, natural / MaxKnockedTime);
 
             AnimatorStateMachine sm = ctrl.layers[0].stateMachine;
-            AnimatorState runState = sm.AddState("Running", new Vector3(300f, 0f, 0f));
+            AnimatorState runState = RaceState(sm, "Running", 300f, 0f);
             runState.motion = run;
             runState.speedParameter = "RunSpeed";
             runState.speedParameterActive = true;
-            AnimatorState fallState = sm.AddState("Fall", new Vector3(300f, 120f, 0f));
+            AnimatorState fallState = RaceState(sm, "Fall", 300f, 120f);
             fallState.motion = fall;
             fallState.speed = speed;
-            AnimatorState upState = sm.AddState("GetUp", new Vector3(560f, 120f, 0f));
+            AnimatorState upState = RaceState(sm, "GetUp", 560f, 120f);
             upState.motion = getUp;
             upState.speed = speed;
-            // Idle / waiting pose: the standing end frame of the GetUp clip, held through a time parameter
-            // (no extra clips needed). Procedural breathing and looking around is added by RacerStyle.
-            AnimatorState idleState = sm.AddState("Idle", new Vector3(40f, 0f, 0f));
-            idleState.motion = getUp;
-            idleState.timeParameter = "IdlePose";
-            idleState.timeParameterActive = true;
+            AnimatorState idleState = RaceState(sm, "Idle", 40f, 0f);
+            AnimatorState waterState = RaceState(sm, "WaterFall", 560f, -110f);
+            // The final GetUp frame is only a neutral standing pose sampled at a constant time.
+            // WaterFall has no exit and RacerStyle performs the actual fear, flail and submersion.
+            foreach (AnimatorState pose in new[] { idleState, waterState })
+            {
+                pose.motion = getUp;
+                pose.timeParameter = "IdlePose";
+                pose.timeParameterActive = true;
+            }
             sm.defaultState = idleState;
 
-            AnimatorStateTransition runToIdle = runState.AddTransition(idleState);
-            runToIdle.AddCondition(AnimatorConditionMode.If, 0f, "Waiting");
-            runToIdle.hasExitTime = false;
-            runToIdle.duration = 0.25f;
-            AnimatorStateTransition idleToRun = idleState.AddTransition(runState);
-            idleToRun.AddCondition(AnimatorConditionMode.IfNot, 0f, "Waiting");
-            idleToRun.hasExitTime = false;
-            idleToRun.duration = 0.2f;
+            // Reconcile only the generated graph; keep the controller GUID, motions and unrelated states.
+            foreach (AnimatorStateTransition t in sm.anyStateTransitions)
+                if (t.destinationState == fallState || t.destinationState == waterState) sm.RemoveAnyStateTransition(t);
+            foreach (AnimatorStateTransition t in waterState.transitions) waterState.RemoveTransition(t);
+            AnimatorStateTransition water = sm.AddAnyStateTransition(waterState);
+            water.AddCondition(AnimatorConditionMode.If, 0f, "Waterborne");
+            water.hasExitTime = false;
+            water.duration = 0.06f;
+            water.hasFixedDuration = true;
+            water.canTransitionToSelf = false;
+            AnimatorStateTransition hit = sm.AddAnyStateTransition(fallState);
+            hit.AddCondition(AnimatorConditionMode.If, 0f, "hit");
+            hit.AddCondition(AnimatorConditionMode.IfNot, 0f, "Waterborne");
+            hit.hasExitTime = false;
+            hit.duration = 0.08f;
+            hit.hasFixedDuration = true;
+            hit.canTransitionToSelf = false;
 
-            AnimatorStateTransition toFall = sm.AddAnyStateTransition(fallState);
-            toFall.AddCondition(AnimatorConditionMode.If, 0f, "hit");
-            toFall.hasExitTime = false;
-            toFall.duration = 0.08f;
-            toFall.canTransitionToSelf = false;
-
-            AnimatorStateTransition toUp = fallState.AddTransition(upState);
-            toUp.hasExitTime = true;
-            toUp.exitTime = fallExit;
-            toUp.duration = 0.15f;
-
-            AnimatorStateTransition toRun = upState.AddTransition(runState);
-            toRun.hasExitTime = true;
-            toRun.exitTime = getUpExit;
-            toRun.duration = 0.25f;
+            RaceTransition(runState, idleState, 0.25f, null, AnimatorConditionMode.If);
+            RaceTransition(idleState, runState, 0.2f, null, AnimatorConditionMode.IfNot);
+            RaceTransition(fallState, upState, 0.15f, fallExit, null);
+            RaceTransition(upState, idleState, 0.2f, getUpExit, AnimatorConditionMode.If);
+            RaceTransition(upState, runState, 0.25f, getUpExit, AnimatorConditionMode.IfNot);
 
             EditorUtility.SetDirty(ctrl);
             return new AnimSetup
@@ -324,6 +321,38 @@ namespace ObstacleRace.EditorTools
                 fallDuration = fall.length * fallExit / speed + 0.05f,
                 getUpDuration = getUp.length * getUpExit / speed
             };
+        }
+
+        static void EnsureParameter(AnimatorController ctrl, string name, AnimatorControllerParameterType type,
+            float defaultFloat = 0f, bool defaultBool = false)
+        {
+            AnimatorControllerParameter p = ctrl.parameters.FirstOrDefault(parameter => parameter.name == name);
+            if (p == null) ctrl.AddParameter(name, type);
+            else if (p.type != type) throw new System.InvalidOperationException("RaceRacer parameter type mismatch: " + name);
+            AnimatorControllerParameter[] parameters = ctrl.parameters;
+            p = parameters.First(parameter => parameter.name == name);
+            p.defaultFloat = defaultFloat;
+            p.defaultBool = defaultBool;
+            ctrl.parameters = parameters;
+        }
+
+        static AnimatorState RaceState(AnimatorStateMachine sm, string name, float x, float y)
+        {
+            return sm.states.Select(child => child.state).FirstOrDefault(state => state.name == name)
+                ?? sm.AddState(name, new Vector3(x, y, 0f));
+        }
+
+        static void RaceTransition(AnimatorState from, AnimatorState to, float duration, float? exitTime, AnimatorConditionMode? waiting)
+        {
+            foreach (AnimatorStateTransition t in from.transitions)
+                if (t.destinationState == to) from.RemoveTransition(t);
+            AnimatorStateTransition transition = from.AddTransition(to);
+            transition.hasExitTime = exitTime.HasValue;
+            if (exitTime.HasValue) transition.exitTime = exitTime.Value;
+            transition.duration = duration;
+            transition.hasFixedDuration = true;
+            transition.AddCondition(AnimatorConditionMode.IfNot, 0f, "Waterborne");
+            if (waiting.HasValue) transition.AddCondition(waiting.Value, 0f, "Waiting");
         }
 
         // ------------------------------------------------------------------ racer prefab
