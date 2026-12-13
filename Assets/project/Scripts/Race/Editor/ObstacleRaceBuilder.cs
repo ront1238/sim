@@ -458,7 +458,9 @@ namespace ObstacleRace.EditorTools
             BoxCollider kc = kill.AddComponent<BoxCollider>();
             kc.isTrigger = true;
             kc.size = new Vector3(60f, 1f, 340f);
-            kill.AddComponent<KillZone>();
+            KillZone waterTrigger = kill.AddComponent<KillZone>();
+            waterTrigger.surfaceY = water.transform.position.y;
+            waterTrigger.splashMaterial = UnlitMat("Confetti", "Universal Render Pipeline/Particles/Unlit", Color.white);
         }
 
         static StartGate BuildStart()

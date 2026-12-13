@@ -12,6 +12,7 @@ GameObject:
   - component: {fileID: 5397915853181621274}
   - component: {fileID: 5016843803939512858}
   - component: {fileID: 8717813733122431399}
+  - component: {fileID: 8900000000000000050}
   m_Layer: 0
   m_Name: Racer
   m_TagString: Untagged
@@ -112,8 +113,9 @@ MonoBehaviour:
   laneChangeCooldown: 0.7
   maxStepDown: 0.8
   maxStepUp: 0.3
-  hopSpeed: 3.2
-  maxWaitTime: 12
+  maxWaitTime: 25
+  waitMargin: 0.55
+  resumeDelay: 0.2
   fallDuration: 1.6322715
   getUpDuration: 2.6177282
   invulnerabilityAfterRecover: 1
@@ -126,9 +128,35 @@ MonoBehaviour:
   hitTrigger: hit
   runSpeedParameter: RunSpeed
   runStateName: Running
+  waitingParameter: Waiting
   animationReferenceSpeed: 5
   minRunAnimSpeed: 0.3
   turnSharpness: 10
+--- !u!114 &8900000000000000050
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7182992999228187299}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ede095927fcd4fed98946e5847450793, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ObstacleRace.RacerStyle
+  primary: {r: 1, g: 1, b: 1, a: 1}
+  secondary: {r: 1, g: 1, b: 1, a: 1}
+  accessory: 0
+  cartoonEyes: 1
+  tintBody: 0
+  headScale: 1.55
+  handScale: 1.35
+  footScale: 1.15
+  bodyScale: {x: 1.06, y: 0.95, z: 1.06}
+  leanAngle: 9
+  armSwing: 14
+  headBob: 6
+  bounce: 0.045
 --- !u!1001 &7588589456235955290
 PrefabInstance:
   m_ObjectHideFlags: 0

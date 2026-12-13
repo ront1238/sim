@@ -105,11 +105,14 @@ namespace ObstacleRace.EditorTools
                 Oscillator osc = Moving<Oscillator>("Ferry_" + (i == 0 ? "L" : "R"), new Vector3(x, -0.3f, center));
                 osc.offset = new Vector3(0f, 0f, travel);
                 osc.period = 6f;
-                osc.sharpness = 2.5f;
+                osc.sharpness = 1f; // smooth velocity through mid-course; no cusp in ferry motion
                 osc.symmetric = true;
                 osc.phase = i == 0 ? 0f : 3f;
                 BoxCollider bc = osc.gameObject.AddComponent<BoxCollider>();
                 bc.size = new Vector3(5.8f, 0.6f, platformLen);
+                FerryPlatform ferry = osc.gameObject.AddComponent<FerryPlatform>();
+                ferry.nearBank = pitStart;
+                ferry.farBank = pitEnd;
                 Transform t = osc.transform;
                 Box("Deck", t, new Vector3(x, -0.3f, center), new Vector3(5.8f, 0.6f, platformLen), mPlatform, false);
                 Box("EdgeFront", t, new Vector3(x, 0.005f, center - platformLen * 0.5f + 0.15f), new Vector3(5.8f, 0.02f, 0.3f), mHazard, false);
