@@ -119,6 +119,79 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
+--- !u!1001 &177876
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 1563506107}
+    m_Modifications:
+    - target: {fileID: 1478973423014335632, guid: e4600a4e7065de041b3bfb90ac388cf2, type: 3}
+      propertyPath: m_Name
+      value: Racer_BLAZE
+      objectReference: {fileID: 0}
+    - target: {fileID: 4387078431909953128, guid: e4600a4e7065de041b3bfb90ac388cf2, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -4.5
+      objectReference: {fileID: 0}
+    - target: {fileID: 4387078431909953128, guid: e4600a4e7065de041b3bfb90ac388cf2, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0.02
+      objectReference: {fileID: 0}
+    - target: {fileID: 4387078431909953128, guid: e4600a4e7065de041b3bfb90ac388cf2, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: -6
+      objectReference: {fileID: 0}
+    - target: {fileID: 4387078431909953128, guid: e4600a4e7065de041b3bfb90ac388cf2, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 4387078431909953128, guid: e4600a4e7065de041b3bfb90ac388cf2, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4387078431909953128, guid: e4600a4e7065de041b3bfb90ac388cf2, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4387078431909953128, guid: e4600a4e7065de041b3bfb90ac388cf2, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4387078431909953128, guid: e4600a4e7065de041b3bfb90ac388cf2, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4387078431909953128, guid: e4600a4e7065de041b3bfb90ac388cf2, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4387078431909953128, guid: e4600a4e7065de041b3bfb90ac388cf2, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: e4600a4e7065de041b3bfb90ac388cf2, type: 3}
+--- !u!4 &177877 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 4387078431909953128, guid: e4600a4e7065de041b3bfb90ac388cf2, type: 3}
+  m_PrefabInstance: {fileID: 177876}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &177878 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 2349927811704231395, guid: e4600a4e7065de041b3bfb90ac388cf2, type: 3}
+  m_PrefabInstance: {fileID: 177876}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0e40f89c729b0944191783b07e8dab12, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ObstacleRace.Racer
 --- !u!1 &1803760
 GameObject:
   m_ObjectHideFlags: 0
@@ -18405,7 +18478,7 @@ ParticleSystem:
           m_PostInfinity: 2
           m_RotationOrder: 4
       cycleCount: 1
-      repeatInterval: 0.0001
+      repeatInterval: 0.01
       probability: 1
     - serializedVersion: 2
       time: 0.5
@@ -18463,7 +18536,7 @@ ParticleSystem:
           m_PostInfinity: 2
           m_RotationOrder: 4
       cycleCount: 1
-      repeatInterval: 0.0001
+      repeatInterval: 0.01
       probability: 1
     - serializedVersion: 2
       time: 1.1
@@ -18521,7 +18594,7 @@ ParticleSystem:
           m_PostInfinity: 2
           m_RotationOrder: 4
       cycleCount: 1
-      repeatInterval: 0.0001
+      repeatInterval: 0.01
       probability: 1
   SizeModule:
     enabled: 0
@@ -24040,7 +24113,7 @@ ParticleSystem:
           m_PostInfinity: 2
           m_RotationOrder: 4
       cycleCount: 1
-      repeatInterval: 0.0001
+      repeatInterval: 0.01
       probability: 1
     - serializedVersion: 2
       time: 0.5
@@ -24098,7 +24171,7 @@ ParticleSystem:
           m_PostInfinity: 2
           m_RotationOrder: 4
       cycleCount: 1
-      repeatInterval: 0.0001
+      repeatInterval: 0.01
       probability: 1
     - serializedVersion: 2
       time: 1.1
@@ -24156,7 +24229,7 @@ ParticleSystem:
           m_PostInfinity: 2
           m_RotationOrder: 4
       cycleCount: 1
-      repeatInterval: 0.0001
+      repeatInterval: 0.01
       probability: 1
   SizeModule:
     enabled: 0
@@ -58134,7 +58207,7 @@ MonoBehaviour:
   tournamentMode: 1
   autoNextRoundDelay: 12
   racers:
-  - {fileID: 1264756538}
+  - {fileID: 177878}
   - {fileID: 1745960269}
   - {fileID: 360407066}
   - {fileID: 1038328241}
@@ -63399,135 +63472,6 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1261961773}
   m_Mesh: {fileID: 10208, guid: 0000000000000000e000000000000000, type: 0}
---- !u!1001 &1264756536
-PrefabInstance:
-  m_ObjectHideFlags: 0
-  serializedVersion: 2
-  m_Modification:
-    serializedVersion: 3
-    m_TransformParent: {fileID: 1563506107}
-    m_Modifications:
-    - target: {fileID: 551632447531252862, guid: dbecd3b4db4029e4ea2e57b002a3c4c2, type: 3}
-      propertyPath: m_LocalPosition.x
-      value: -4.5
-      objectReference: {fileID: 0}
-    - target: {fileID: 551632447531252862, guid: dbecd3b4db4029e4ea2e57b002a3c4c2, type: 3}
-      propertyPath: m_LocalPosition.y
-      value: 0.02
-      objectReference: {fileID: 0}
-    - target: {fileID: 551632447531252862, guid: dbecd3b4db4029e4ea2e57b002a3c4c2, type: 3}
-      propertyPath: m_LocalPosition.z
-      value: -6
-      objectReference: {fileID: 0}
-    - target: {fileID: 551632447531252862, guid: dbecd3b4db4029e4ea2e57b002a3c4c2, type: 3}
-      propertyPath: m_LocalRotation.w
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: 551632447531252862, guid: dbecd3b4db4029e4ea2e57b002a3c4c2, type: 3}
-      propertyPath: m_LocalRotation.x
-      value: -0
-      objectReference: {fileID: 0}
-    - target: {fileID: 551632447531252862, guid: dbecd3b4db4029e4ea2e57b002a3c4c2, type: 3}
-      propertyPath: m_LocalRotation.y
-      value: -0
-      objectReference: {fileID: 0}
-    - target: {fileID: 551632447531252862, guid: dbecd3b4db4029e4ea2e57b002a3c4c2, type: 3}
-      propertyPath: m_LocalRotation.z
-      value: -0
-      objectReference: {fileID: 0}
-    - target: {fileID: 551632447531252862, guid: dbecd3b4db4029e4ea2e57b002a3c4c2, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 551632447531252862, guid: dbecd3b4db4029e4ea2e57b002a3c4c2, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 551632447531252862, guid: dbecd3b4db4029e4ea2e57b002a3c4c2, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 4324759548895474081, guid: dbecd3b4db4029e4ea2e57b002a3c4c2, type: 3}
-      propertyPath: 'm_Materials.Array.data[0]'
-      value: 
-      objectReference: {fileID: 2100000, guid: 499ad0d5653270e42bc13d7d19ac0da1, type: 2}
-    - target: {fileID: 6641008735475913606, guid: dbecd3b4db4029e4ea2e57b002a3c4c2, type: 3}
-      propertyPath: 'm_Materials.Array.data[0]'
-      value: 
-      objectReference: {fileID: 2100000, guid: ae6d7433f06422345b229af053e9f1d0, type: 2}
-    - target: {fileID: 7182992999228187299, guid: dbecd3b4db4029e4ea2e57b002a3c4c2, type: 3}
-      propertyPath: m_Name
-      value: Racer_BLAZE
-      objectReference: {fileID: 0}
-    - target: {fileID: 8717813733122431399, guid: dbecd3b4db4029e4ea2e57b002a3c4c2, type: 3}
-      propertyPath: color.b
-      value: 0.2
-      objectReference: {fileID: 0}
-    - target: {fileID: 8717813733122431399, guid: dbecd3b4db4029e4ea2e57b002a3c4c2, type: 3}
-      propertyPath: color.g
-      value: 0.25
-      objectReference: {fileID: 0}
-    - target: {fileID: 8717813733122431399, guid: dbecd3b4db4029e4ea2e57b002a3c4c2, type: 3}
-      propertyPath: color.r
-      value: 0.96
-      objectReference: {fileID: 0}
-    - target: {fileID: 8717813733122431399, guid: dbecd3b4db4029e4ea2e57b002a3c4c2, type: 3}
-      propertyPath: baseSpeed
-      value: 5.35
-      objectReference: {fileID: 0}
-    - target: {fileID: 8717813733122431399, guid: dbecd3b4db4029e4ea2e57b002a3c4c2, type: 3}
-      propertyPath: displayName
-      value: BLAZE
-      objectReference: {fileID: 0}
-    - target: {fileID: 8717813733122431399, guid: dbecd3b4db4029e4ea2e57b002a3c4c2, type: 3}
-      propertyPath: speedVariance
-      value: 0.1
-      objectReference: {fileID: 0}
-    - target: {fileID: 8900000000000000050, guid: dbecd3b4db4029e4ea2e57b002a3c4c2, type: 3}
-      propertyPath: accessory
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: 8900000000000000050, guid: dbecd3b4db4029e4ea2e57b002a3c4c2, type: 3}
-      propertyPath: primary.b
-      value: 0.2
-      objectReference: {fileID: 0}
-    - target: {fileID: 8900000000000000050, guid: dbecd3b4db4029e4ea2e57b002a3c4c2, type: 3}
-      propertyPath: primary.g
-      value: 0.25
-      objectReference: {fileID: 0}
-    - target: {fileID: 8900000000000000050, guid: dbecd3b4db4029e4ea2e57b002a3c4c2, type: 3}
-      propertyPath: primary.r
-      value: 0.96
-      objectReference: {fileID: 0}
-    - target: {fileID: 8900000000000000050, guid: dbecd3b4db4029e4ea2e57b002a3c4c2, type: 3}
-      propertyPath: secondary.b
-      value: 0.15
-      objectReference: {fileID: 0}
-    - target: {fileID: 8900000000000000050, guid: dbecd3b4db4029e4ea2e57b002a3c4c2, type: 3}
-      propertyPath: secondary.g
-      value: 0.8
-      objectReference: {fileID: 0}
-    m_RemovedComponents: []
-    m_RemovedGameObjects: []
-    m_AddedGameObjects: []
-    m_AddedComponents: []
-  m_SourcePrefab: {fileID: 100100000, guid: dbecd3b4db4029e4ea2e57b002a3c4c2, type: 3}
---- !u!4 &1264756537 stripped
-Transform:
-  m_CorrespondingSourceObject: {fileID: 551632447531252862, guid: dbecd3b4db4029e4ea2e57b002a3c4c2, type: 3}
-  m_PrefabInstance: {fileID: 1264756536}
-  m_PrefabAsset: {fileID: 0}
---- !u!114 &1264756538 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 8717813733122431399, guid: dbecd3b4db4029e4ea2e57b002a3c4c2, type: 3}
-  m_PrefabInstance: {fileID: 1264756536}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 0e40f89c729b0944191783b07e8dab12, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::ObstacleRace.Racer
 --- !u!1 &1268128709
 GameObject:
   m_ObjectHideFlags: 0
@@ -74715,7 +74659,6 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 1264756537}
   - {fileID: 1745960268}
   - {fileID: 360407065}
   - {fileID: 1038328240}
@@ -74723,6 +74666,7 @@ Transform:
   - {fileID: 1247213605}
   - {fileID: 818089582}
   - {fileID: 1798080804}
+  - {fileID: 177877}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1563729008
@@ -82677,6 +82621,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1772261668}
   - component: {fileID: 1772261667}
+  - component: {fileID: 1772261669}
   m_Layer: 0
   m_Name: Sun
   m_TagString: Untagged
@@ -82764,6 +82709,35 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1772261669
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1772261666}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 474bcb49853aa07438625e644c072ee6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.UniversalAdditionalLightData
+  m_UsePipelineSettings: 1
+  m_AdditionalLightsShadowResolutionTier: 2
+  m_CustomShadowLayers: 0
+  m_LightCookieSize: {x: 1, y: 1}
+  m_LightCookieOffset: {x: 0, y: 0}
+  m_SoftShadowQuality: 0
+  m_RenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_ShadowRenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_Version: 4
+  m_LightLayerMask: 1
+  m_ShadowLayerMask: 1
+  m_RenderingLayers: 1
+  m_ShadowRenderingLayers: 1
 --- !u!1 &1776048299
 GameObject:
   m_ObjectHideFlags: 0
@@ -86184,7 +86158,7 @@ ParticleSystem:
           m_PostInfinity: 2
           m_RotationOrder: 4
       cycleCount: 1
-      repeatInterval: 0.0001
+      repeatInterval: 0.01
       probability: 1
     - serializedVersion: 2
       time: 0.5
@@ -86242,7 +86216,7 @@ ParticleSystem:
           m_PostInfinity: 2
           m_RotationOrder: 4
       cycleCount: 1
-      repeatInterval: 0.0001
+      repeatInterval: 0.01
       probability: 1
     - serializedVersion: 2
       time: 1.1
@@ -86300,7 +86274,7 @@ ParticleSystem:
           m_PostInfinity: 2
           m_RotationOrder: 4
       cycleCount: 1
-      repeatInterval: 0.0001
+      repeatInterval: 0.01
       probability: 1
   SizeModule:
     enabled: 0

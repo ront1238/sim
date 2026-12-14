@@ -91,6 +91,7 @@ namespace ObstacleRace.EditorTools
             {
                 EditorUtility.DisplayProgressBar("Obstacle Race", "Assets", 0.1f);
                 EnsureFolder(Root);
+                var managed = ReadManagedRoster();
                 CreateTextures();
                 CreatePalette();
                 AnimSetup anim = CreateAnimatorController();
@@ -113,7 +114,7 @@ namespace ObstacleRace.EditorTools
                 BuildObstacles();
                 BuildCheckpoints();
                 BuildEnvironment();
-                List<Racer> racers = SpawnRacers(racerPrefab);
+                List<Racer> racers = SpawnRacers(racerPrefab,managed);
                 Camera cam = BuildCamera();
                 BuildRaceSystems(racers, gate, confetti, cam);
                 RenderSettings.sun = sun;
@@ -334,13 +335,42 @@ namespace ObstacleRace.EditorTools
 
         // ------------------------------------------------------------------ racers
 
-        static List<Racer> SpawnRacers(GameObject prefab)
+        // Use only the saved lineup, never orphaned prefabs from cancelled imports.
+        static Dictionary<string,GameObject> ReadManagedRoster()
+        {
+            var roster=new Dictionary<string,GameObject>();
+            if(!AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath)) return roster;
+            var scene=SceneManager.GetSceneByPath(ScenePath);
+            bool temporary=!scene.isLoaded;
+            if(temporary) scene=EditorSceneManager.OpenScene(ScenePath,OpenSceneMode.Additive);
+            try
+            {
+                foreach(var manager in scene.GetRootGameObjects().SelectMany(g=>g.GetComponentsInChildren<RaceManager>(true)))
+                    foreach(var racer in manager.racers)
+                    {
+                        if(!racer || string.IsNullOrEmpty(racer.characterSlot)) continue;
+                        var asset=PrefabUtility.GetCorrespondingObjectFromSource(racer.gameObject);
+                        if(!asset) throw new System.InvalidOperationException("Missing managed prefab: "+racer.displayName);
+                        roster.Add(racer.characterSlot,asset);
+                    }
+                return roster;
+            }
+            finally { if(temporary) EditorSceneManager.CloseScene(scene,true); }
+        }
+
+        static List<Racer> SpawnRacers(GameObject prefab,Dictionary<string,GameObject> managed)
         {
             Transform parent = new GameObject("Racers").transform;
             Material joints = Mat("Racer_Joints", new Color(0.12f, 0.12f, 0.15f), 0.6f, 0.4f);
             List<Racer> list = new List<Racer>();
             foreach (RacerDef def in RacerDefs)
             {
+                if(managed.TryGetValue(def.name,out var personal))
+                {
+                    list.Add(((GameObject)PrefabUtility.InstantiatePrefab(personal,parent)).GetComponent<Racer>());
+                    managed.Remove(def.name);
+                    continue;
+                }
                 GameObject go = (GameObject)PrefabUtility.InstantiatePrefab(prefab, parent);
                 go.name = "Racer_" + def.name;
                 go.transform.SetPositionAndRotation(new Vector3(def.x, 0.02f, def.z), Quaternion.identity);
@@ -360,6 +390,8 @@ namespace ObstacleRace.EditorTools
                 PrefabUtility.RecordPrefabInstancePropertyModifications(racer);
                 list.Add(racer);
             }
+            foreach(var extra in managed.Values)
+                list.Add(((GameObject)PrefabUtility.InstantiatePrefab(extra,parent)).GetComponent<Racer>());
             return list;
         }
 

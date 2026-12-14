@@ -15,6 +15,7 @@ namespace ObstacleRace
         public enum RacerState { Idle, Running, Knocked, Respawning, Finished, Eliminated }
 
         [Header("Identity")]
+        [HideInInspector] public string characterSlot;
         public string displayName = "Racer";
         public Color color = Color.white;
 
@@ -303,6 +304,18 @@ namespace ObstacleRace
                 bool idle = State == RacerState.Idle || IsWaiting || (State == RacerState.Finished && h.sqrMagnitude < 0.3f);
                 animator.SetBool(waitingHash, idle);
             }
+        }
+
+        // Airborne overlay on the animated skeleton only; no force or root displacement.
+        float jumpPose;
+        void LateUpdate()
+        {
+            if (string.IsNullOrEmpty(characterSlot) || !animator || !animator.isHuman || !animator.isActiveAndEnabled) return;
+            bool airborne = !grounded && (State == RacerState.Running || State == RacerState.Finished) && Mathf.Abs(Velocity.y) > .3f;
+            jumpPose = Mathf.MoveTowards(jumpPose, airborne ? 1f : 0f, Time.deltaTime * 9f);
+            if (jumpPose <= 0 || IsDown || IsEliminated || animator.cullingMode != AnimatorCullingMode.AlwaysAnimate) return;
+            animator.GetBoneTransform(HumanBodyBones.LeftUpperLeg).Rotate(-22f * jumpPose,0,0);
+            animator.GetBoneTransform(HumanBodyBones.RightLowerLeg).Rotate(28f * jumpPose,0,0);
         }
 
         void OnCollisionEnter(Collision collision) => TryHit(collision);
