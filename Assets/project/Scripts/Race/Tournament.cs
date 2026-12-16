@@ -1,5 +1,5 @@
+using System;
 using System.Collections.Generic;
-using UnityEngine;
 
 namespace ObstacleRace
 {
@@ -7,6 +7,7 @@ namespace ObstacleRace
     /// Episode of several rounds on the same course (static, survives scene reloads):
     /// QUALIFIER (top 5 go through) -> SEMI-FINAL (top 3) -> GRAND FINAL (winner takes the crown).
     /// Racers that fall into the water or do not qualify are out of the episode.
+    /// Pure state machine: no UnityEngine dependency (reset from <see cref="TournamentReset"/> when play starts).
     /// </summary>
     public static class Tournament
     {
@@ -21,11 +22,13 @@ namespace ObstacleRace
         public static int RoundCount => QualifyPerRound.Length;
         public static int RoundNumber => RoundIndex + 1;
         public static bool IsFinal => RoundIndex >= RoundCount - 1;
-        public static string RoundName => RoundNames[Mathf.Clamp(RoundIndex, 0, RoundNames.Length - 1)];
-        public static float EpisodeTime => EpisodeStartRealtime < 0f ? 0f : Time.realtimeSinceStartup - EpisodeStartRealtime;
+        public static string RoundName => RoundNames[Math.Min(Math.Max(RoundIndex, 0), RoundNames.Length - 1)];
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetOnLoad() => Reset();
+        /// <summary>Elapsed real time since the episode started; caller passes Time.realtimeSinceStartup.</summary>
+        public static float EpisodeTime(float realtimeSinceStartup)
+        {
+            return EpisodeStartRealtime < 0f ? 0f : realtimeSinceStartup - EpisodeStartRealtime;
+        }
 
         public static void Reset()
         {
@@ -34,25 +37,25 @@ namespace ObstacleRace
             EpisodeStartRealtime = -1f;
         }
 
-        public static void MarkEpisodeStart()
+        /// <summary>Starts the episode clock once; caller passes Time.realtimeSinceStartup.</summary>
+        public static void MarkEpisodeStart(float realtimeSinceStartup)
         {
-            if (EpisodeStartRealtime < 0f) EpisodeStartRealtime = Time.realtimeSinceStartup;
+            if (EpisodeStartRealtime < 0f) EpisodeStartRealtime = realtimeSinceStartup;
         }
 
         public static bool IsAlive(string displayName) => Alive == null || Alive.Contains(displayName);
 
-        /// <summary>How many finishers qualify in the current round (always leaves at least one racer out).</summary>
+        /// <summary>How many finishers qualify in the current round (see <see cref="RaceFlowRules.QualifyTarget"/>).</summary>
         public static int QualifyTarget(int racerCount)
         {
-            if (IsFinal) return 1;
-            int target = QualifyPerRound[Mathf.Clamp(RoundIndex, 0, QualifyPerRound.Length - 1)];
-            return Mathf.Clamp(target, 1, Mathf.Max(1, racerCount - 1));
+            int index = Math.Min(Math.Max(RoundIndex, 0), QualifyPerRound.Length - 1);
+            return RaceFlowRules.QualifyTarget(IsFinal, QualifyPerRound[index], racerCount);
         }
 
         public static void Advance(IEnumerable<string> qualified)
         {
-            Alive = new HashSet<string>(qualified);
-            RoundIndex = Mathf.Min(RoundIndex + 1, RoundCount - 1);
+            Alive = new HashSet<string>(qualified, StringComparer.OrdinalIgnoreCase);
+            RoundIndex = Math.Min(RoundIndex + 1, RoundCount - 1);
         }
     }
 }

@@ -11,7 +11,7 @@ namespace ObstacleRace
     /// <summary>
     /// Bright cartoon game-show UI, built at runtime (uGUI, 1920x1080 reference, no extra assets):
     /// rounded panels (9-slice sprites generated in code), chunky outlined type, animated countdown,
-    /// round / qualification pills, 8-row standings with place badges and OUT marks, pop-up banners
+    /// round / qualification pills, dynamic standings sized to the roster with place badges and OUT marks, pop-up banners
     /// (eliminated / qualified / winner), coloured name tags, results screen with sunburst and cards.
     /// Keys: H = hide/show HUD (clean recording), N = name tags, R = restart episode, Enter = next round.
     /// </summary>
@@ -469,35 +469,57 @@ namespace ObstacleRace
                 resultsTitle.text = manager.RoundCount > 1 ? "CHAMPION!" : "WINNER!";
                 resultsWinner.text = $"<size=110><color=#{Hex(champion.color)}>{champion.displayName}</color></size>";
             }
-            else
+            else if (manager.IsFinalRound)
             {
                 resultsTitle.text = "NOBODY MADE IT!";
                 resultsWinner.text = "EVERYONE TOOK A SWIM";
             }
+            else
+            {
+                // non-final round that ended before enough racers qualified: no champion is crowned
+                resultsTitle.text = "ROUND ENDED EARLY";
+                resultsWinner.text = manager.QualifiedCount > 0 ? "NOT ENOUGH QUALIFIED TO CONTINUE" : "NOBODY QUALIFIED";
+            }
             continueLabel.text = next ? "NEXT ROUND" : "NEW EPISODE";
 
             manager.GetStandings(standings);
-            const float h = 62f;
-            for (int i = 0; i < standings.Count && i < 8; i++)
+            int total = standings.Count;
+            int columns = total <= 8 ? 1 : total <= 16 ? 2 : 3;
+            int rows = Mathf.Max(1, Mathf.CeilToInt(total / (float)columns));
+            const float maxHeight = 540f;
+            const float gapY = 6f;
+            float cardHeight = Mathf.Min(62f, (maxHeight - gapY * (rows - 1)) / rows);
+            float cardWidth = columns == 1 ? 940f : columns == 2 ? 920f : 600f;
+            float gapX = columns == 2 ? 20f : 18f;
+            float totalWidth = columns * cardWidth + (columns - 1) * gapX;
+            resultsCards.sizeDelta = new Vector2(Mathf.Max(1000f, totalWidth), maxHeight);
+            float layoutScale = Mathf.Clamp(Mathf.Min(cardWidth / 940f, cardHeight / 62f), 0.35f, 1f);
+
+            for (int i = 0; i < total; i++)
             {
                 Racer r = standings[i];
                 bool qualified = manager.IsQualified(r);
                 bool isChamp = r == champion;
-                Image card = Panel("Card" + i, resultsCards, isChamp ? Gold : new Color(1f, 1f, 1f, 0.92f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -i * (h + 6f)), new Vector2(940f, h));
+                int column = i / rows;
+                int row = i % rows;
+                float x = -totalWidth * 0.5f + cardWidth * 0.5f + column * (cardWidth + gapX);
+                float y = -row * (cardHeight + gapY);
+                Image card = Panel("Card" + i, resultsCards, isChamp ? Gold : new Color(1f, 1f, 1f, 0.92f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(x, y), new Vector2(cardWidth, cardHeight));
                 Color badgeColor = r.HasFinished ? (r.Place == 1 ? Gold : r.Place == 2 ? Silver : r.Place == 3 ? Bronze : Cyan) : new Color(0.6f, 0.6f, 0.65f);
-                Image badge = Panel("Badge", card.rectTransform, badgeColor, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(8f, 0f), new Vector2(50f, 50f), circle);
-                Label("Place", badge.rectTransform, r.HasFinished ? r.Place.ToString() : "–", 30, Ink, TextAnchor.MiddleCenter, 0f);
-                Panel("Swatch", card.rectTransform, r.color, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(70f, 0f), new Vector2(22f, 46f));
-                Label("Name", Rect("NameRoot", card.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(104f, 0f), new Vector2(300f, 50f)), r.displayName, 36, Ink, TextAnchor.MiddleLeft, 0f);
+                Image badge = Panel("Badge", card.rectTransform, badgeColor, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(8f * layoutScale, 0f), new Vector2(50f * layoutScale, 50f * layoutScale), circle);
+                Label("Place", badge.rectTransform, r.HasFinished ? r.Place.ToString() : "–", Mathf.Max(8, Mathf.RoundToInt(30f * layoutScale)), Ink, TextAnchor.MiddleCenter, 0f);
+                Panel("Swatch", card.rectTransform, r.color, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(70f * layoutScale, 0f), new Vector2(22f * layoutScale, 46f * layoutScale));
+                Label("Name", Rect("NameRoot", card.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(104f * layoutScale, 0f), new Vector2(300f * layoutScale, 50f * layoutScale)), r.displayName, Mathf.Max(8, Mathf.RoundToInt(36f * layoutScale)), Ink, TextAnchor.MiddleLeft, 0f);
                 string time = r.HasFinished ? FormatTime(r.FinishTime) : r.IsEliminated ? "SPLASH" : "DNF";
-                Label("Time", Rect("TimeRoot", card.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(60f, 0f), new Vector2(220f, 50f)), time, 30, Ink, TextAnchor.MiddleCenter, 0f);
+                Label("Time", Rect("TimeRoot", card.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(60f * layoutScale, 0f), new Vector2(220f * layoutScale, 50f * layoutScale)), time, Mathf.Max(8, Mathf.RoundToInt(30f * layoutScale)), Ink, TextAnchor.MiddleCenter, 0f);
                 string tag;
                 Color tagColor;
                 if (isChamp) { tag = "CHAMPION"; tagColor = Pink; }
                 else if (next && qualified) { tag = "QUALIFIED"; tagColor = Green; }
-                else if (!next && r.HasFinished) { tag = "FINISHED"; tagColor = Cyan; }
-                else { tag = "ELIMINATED"; tagColor = Red; }
-                Text chip = Pill("Tag", card.rectTransform, tagColor, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-8f, 0f), new Vector2(230f, 48f), 28, Color.white);
+                else if (r.IsEliminated) { tag = "ELIMINATED"; tagColor = Red; }
+                else if (r.HasFinished) { tag = "FINISHED"; tagColor = Cyan; }
+                else { tag = "DNF"; tagColor = Orange; }
+                Text chip = Pill("Tag", card.rectTransform, tagColor, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-8f * layoutScale, 0f), new Vector2(230f * layoutScale, 48f * layoutScale), Mathf.Max(8, Mathf.RoundToInt(28f * layoutScale)), Color.white);
                 chip.text = tag;
             }
         }
@@ -524,7 +546,7 @@ namespace ObstacleRace
             timerText.text = FormatTime(manager.RaceTime);
             int fin = manager.FinishOrder.Count;
             qualifyText.text = manager.IsFinalRound ? $"OUT: {manager.EliminatedOrder.Count}   LEFT: {manager.ActiveCount()}" : $"QUALIFIED {Mathf.Min(fin, manager.QualifyTarget)}/{manager.QualifyTarget}";
-            episodeText.text = "EPISODE " + FormatTime(Tournament.EpisodeTime).Substring(0, 5);
+            episodeText.text = "EPISODE " + FormatTime(Tournament.EpisodeTime(Time.realtimeSinceStartup)).Substring(0, 5);
 
             UpdateCountdown();
             UpdateBanner();

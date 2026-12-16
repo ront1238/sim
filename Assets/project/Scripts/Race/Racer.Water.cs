@@ -22,6 +22,8 @@ namespace ObstacleRace
         void BeginElimination(float? surfaceY, Material droplets)
         {
             if (HasFinished || IsEliminated) return;
+            if (manager == null) manager = RaceManager.Instance;
+            if (manager != null && manager.State == RaceManager.RaceState.Results) return;
             StopAllCoroutines();
             ResetNavigation();
             State = RacerState.Eliminated;
@@ -46,7 +48,6 @@ namespace ObstacleRace
                 }
                 else if (animator.runtimeAnimatorController != null) animator.speed = 0f;
             }
-            if (manager == null) manager = RaceManager.Instance;
             if (manager != null) manager.NotifyEliminated(this);
         }
 

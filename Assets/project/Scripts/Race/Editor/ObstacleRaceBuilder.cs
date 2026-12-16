@@ -555,9 +555,9 @@ namespace ObstacleRace.EditorTools
             Box("Podium_1", podium, new Vector3(0f, TopY + 0.45f, 226f), new Vector3(2.2f, 0.9f, 2f), Mat("Gold", new Color(1f, 0.8f, 0.2f), 0.8f, 0.9f));
             Box("Podium_2", podium, new Vector3(-2.3f, TopY + 0.3f, 226f), new Vector3(2.2f, 0.6f, 2f), Mat("Silver", new Color(0.8f, 0.82f, 0.86f), 0.8f, 0.9f));
             Box("Podium_3", podium, new Vector3(2.3f, TopY + 0.2f, 226f), new Vector3(2.2f, 0.4f, 2f), Mat("Bronze", new Color(0.8f, 0.5f, 0.25f), 0.7f, 0.9f));
-            Label("1", podium, new Vector3(0f, TopY + 0.45f, 147.98f), 0f, 0.07f, Color.white);
-            Label("2", podium, new Vector3(-2.3f, TopY + 0.3f, 147.98f), 0f, 0.05f, Color.white);
-            Label("3", podium, new Vector3(2.3f, TopY + 0.2f, 147.98f), 0f, 0.04f, Color.white);
+            Label("1", podium, new Vector3(0f, TopY + 0.45f, 224.98f), 0f, 0.07f, Color.white);
+            Label("2", podium, new Vector3(-2.3f, TopY + 0.3f, 224.98f), 0f, 0.05f, Color.white);
+            Label("3", podium, new Vector3(2.3f, TopY + 0.2f, 224.98f), 0f, 0.04f, Color.white);
 
             List<ParticleSystem> fx = new List<ParticleSystem>();
             fx.Add(Confetti("Confetti_L", finish, new Vector3(-6.2f, TopY + 0.5f, FinishZ + 1f), Quaternion.Euler(-70f, 25f, 0f)));
