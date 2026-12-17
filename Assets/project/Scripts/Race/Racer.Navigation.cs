@@ -446,8 +446,15 @@ namespace ObstacleRace
             if (!GroundSegment(pos, pos + delta) || (advance > 0f && !GroundSegment(pos, pos + delta + Vector3.forward * advance))) return false;
             int count = Physics.SphereCastNonAlloc(pos + Vector3.up * 0.64f, capsule.radius, delta / distance, hits, distance, ~0, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
-                if (hits[i].collider.GetComponentInParent<Blocker>() != null) return false;
+                if (hits[i].collider.GetComponentInParent<Blocker>() != null || IsLockedDoor(hits[i].collider)) return false;
             return true;
+        }
+
+        // Locked doors block the path even before BreakableDoor adds its Blocker component on first contact.
+        static bool IsLockedDoor(Collider c)
+        {
+            if (!c.TryGetComponent(out BreakableDoor door)) door = c.GetComponentInParent<BreakableDoor>();
+            return door != null && !door.breakable;
         }
 
         void UpdateLane(Vector3 pos)
@@ -505,7 +512,7 @@ namespace ObstacleRace
                 {
                     if (!traffic || other.IsEliminated || !(other.IsDown || other.IsWaiting || Velocity.z - other.Velocity.z > 0.25f || h.distance <= 0.5f)) continue;
                 }
-                else if (c.GetComponentInParent<Blocker>() == null) continue;
+                else if (c.GetComponentInParent<Blocker>() == null && !IsLockedDoor(c)) continue;
                 nearest = Mathf.Min(nearest, h.distance);
             }
             return nearest;

@@ -43,7 +43,8 @@ namespace ObstacleRace
         public ParticleSystem[] finishEffects;
 
         public RaceState State { get; private set; } = RaceState.Intro;
-        public bool IsRaceActive => State == RaceState.Racing || State == RaceState.Finishing || State == RaceState.Results;
+        /// <summary>True while racers should still be running; the results screen is no longer an active race.</summary>
+        public bool IsRaceActive => State == RaceState.Racing || State == RaceState.Finishing;
         public IReadOnlyList<Racer> FinishOrder => finishOrder;
         public IReadOnlyList<Racer> EliminatedOrder => eliminatedOrder;
         public Racer Winner => finishOrder.Count > 0 ? finishOrder[0] : null;
@@ -53,14 +54,14 @@ namespace ObstacleRace
         public int RoundCount => tournamentMode ? Tournament.RoundCount : 1;
         public string RoundName => tournamentMode ? Tournament.RoundName : "RACE";
         /// <summary>A next round follows these results (at least two qualified racers).</summary>
-        public bool HasNextRound => tournamentMode && !Tournament.IsFinal && QualifiedCount >= 2;
-        /// <summary>Winner of the whole episode once it is decided (null otherwise or when nobody made it).</summary>
+        public bool HasNextRound => RaceFlowRules.HasNextRound(tournamentMode, Tournament.IsFinal, QualifiedCount);
+        /// <summary>Winner of the whole episode once the final is decided (null otherwise, including early-ended rounds).</summary>
         public Racer Champion
         {
             get
             {
-                if (State != RaceState.Results || HasNextRound) return null;
-                return finishOrder.Count > 0 ? finishOrder[0] : null;
+                if (!RaceFlowRules.HasChampion(State == RaceState.Results, IsFinalRound, HasNextRound, finishOrder.Count)) return null;
+                return finishOrder[0];
             }
         }
         public float ResultsRealtime { get; private set; }
@@ -122,7 +123,7 @@ namespace ObstacleRace
                     racers.RemoveAt(i);
                 }
                 QualifyTarget = Tournament.QualifyTarget(racers.Count);
-                Tournament.MarkEpisodeStart();
+                Tournament.MarkEpisodeStart(Time.realtimeSinceStartup);
             }
             else
             {
@@ -184,6 +185,9 @@ namespace ObstacleRace
                 if (racer != null) racer.StartRunning();
             }
             RaceStarted?.Invoke();
+            // An empty roster (or everybody filtered out by the tournament) must never leave Racing
+            // without finish/elimination events: finish the round through the normal results flow.
+            if (racers.Count == 0) BeginFinishing(false);
         }
 
         public void NotifyFinish(Racer racer)
@@ -266,6 +270,10 @@ namespace ObstacleRace
             yield return new WaitForSeconds(resultsDelay);
             resultsTime = Time.time;
             ResultsRealtime = Time.realtimeSinceStartup;
+            foreach (Racer racer in racers)
+            {
+                if (racer != null) racer.ParkForResults();
+            }
             SetState(RaceState.Results);
             ResultsShown?.Invoke();
         }
@@ -279,7 +287,7 @@ namespace ObstacleRace
         /// <summary>Results screen action: next round, or a new episode after the final.</summary>
         public void Continue()
         {
-            if (State != RaceState.Results) return;
+            if (!RaceFlowRules.CanContinue(State == RaceState.Results, loading)) return;
             if (!HasNextRound)
             {
                 Restart();
@@ -297,6 +305,7 @@ namespace ObstacleRace
         /// <summary>Restart the whole episode from round 1.</summary>
         public void Restart()
         {
+            if (!RaceFlowRules.CanRestart(loading)) return;
             Tournament.Reset();
             ReloadScene();
         }

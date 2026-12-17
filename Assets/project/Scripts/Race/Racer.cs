@@ -178,7 +178,27 @@ namespace ObstacleRace
         public void Respawn()
         {
             if (HasFinished || State == RacerState.Respawning || State == RacerState.Eliminated) return;
+            if (manager == null) manager = RaceManager.Instance;
+            if (manager != null && manager.State == RaceManager.RaceState.Results) return;
             StartCoroutine(RespawnRoutine());
+        }
+
+        /// <summary>
+        /// Freezes a racer that is still on course when the results screen opens:
+        /// stops the body, movement and a pending respawn. Finished and eliminated racers keep their state and animation.
+        /// </summary>
+        public void ParkForResults()
+        {
+            if (HasFinished || IsEliminated) return;
+            StopAllCoroutines(); // Racer's only coroutine is RespawnRoutine
+            ResetNavigation();
+            State = RacerState.Idle;
+            IsWaiting = false;
+            if (body == null) return;
+            body.linearVelocity = Vector3.zero;
+            body.angularVelocity = Vector3.zero;
+            body.collisionDetectionMode = CollisionDetectionMode.Discrete;
+            body.isKinematic = true;
         }
 
         public void Knock(Vector3 velocityChange)
@@ -213,7 +233,7 @@ namespace ObstacleRace
                 return;
             }
 
-            if (manager != null && pos.y < manager.killY)
+            if (manager != null && pos.y < manager.killY && !HasFinished)
             {
                 Eliminate();
                 return;
@@ -275,6 +295,7 @@ namespace ObstacleRace
 
         void Update()
         {
+            RestoreJumpPose();
             if (visual != null && visual != transform && State != RacerState.Knocked && State != RacerState.Respawning && State != RacerState.Eliminated)
             {
                 Vector3 h = MotionVelocity;
@@ -308,14 +329,39 @@ namespace ObstacleRace
 
         // Airborne overlay on the animated skeleton only; no force or root displacement.
         float jumpPose;
+        Transform jumpLeftLeg, jumpRightLeg;
+        Quaternion jumpLeftRotation, jumpRightRotation;
+        bool jumpPoseApplied;
+
+        void OnDisable() => RestoreJumpPose();
+
+        void RestoreJumpPose()
+        {
+            if (!jumpPoseApplied) return;
+            if (jumpLeftLeg != null) jumpLeftLeg.localRotation = jumpLeftRotation;
+            if (jumpRightLeg != null) jumpRightLeg.localRotation = jumpRightRotation;
+            jumpPoseApplied = false;
+        }
+
         void LateUpdate()
         {
             if (string.IsNullOrEmpty(characterSlot) || !animator || !animator.isHuman || !animator.isActiveAndEnabled) return;
             bool airborne = !grounded && (State == RacerState.Running || State == RacerState.Finished) && Mathf.Abs(Velocity.y) > .3f;
             jumpPose = Mathf.MoveTowards(jumpPose, airborne ? 1f : 0f, Time.deltaTime * 9f);
             if (jumpPose <= 0 || IsDown || IsEliminated || animator.cullingMode != AnimatorCullingMode.AlwaysAnimate) return;
-            animator.GetBoneTransform(HumanBodyBones.LeftUpperLeg).Rotate(-22f * jumpPose,0,0);
-            animator.GetBoneTransform(HumanBodyBones.RightLowerLeg).Rotate(28f * jumpPose,0,0);
+            if (jumpLeftLeg == null) jumpLeftLeg = animator.GetBoneTransform(HumanBodyBones.LeftUpperLeg);
+            if (jumpRightLeg == null) jumpRightLeg = animator.GetBoneTransform(HumanBodyBones.RightLowerLeg);
+            if (jumpLeftLeg != null)
+            {
+                jumpLeftRotation = jumpLeftLeg.localRotation;
+                jumpLeftLeg.Rotate(-22f * jumpPose, 0, 0);
+            }
+            if (jumpRightLeg != null)
+            {
+                jumpRightRotation = jumpRightLeg.localRotation;
+                jumpRightLeg.Rotate(28f * jumpPose, 0, 0);
+            }
+            jumpPoseApplied = true;
         }
 
         void OnCollisionEnter(Collision collision) => TryHit(collision);
@@ -392,6 +438,13 @@ namespace ObstacleRace
             body.isKinematic = true;
 
             yield return new WaitForSeconds(0.6f);
+
+            if (manager != null && manager.State == RaceManager.RaceState.Results)
+            {
+                // the round is over: stay parked instead of respawning behind the results screen
+                State = RacerState.Idle;
+                yield break;
+            }
 
             Vector3 basePoint = lastCheckpoint != null ? lastCheckpoint.transform.position : startPosition;
             float x = PickRespawnLane();

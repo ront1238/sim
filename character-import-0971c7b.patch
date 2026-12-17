@@ -1,0 +1,150 @@
+From 0971c7b23d3b7c2b351c2d74909a62a4358005b3 Mon Sep 17 00:00:00 2001
+From: Zo Agent <zo-agent@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 20:07:06 +0000
+Subject: [PATCH] Add initial racer character importer and Blender skin check
+
+---
+ .../Race/Editor/RaceCharacterImport.cs        | 94 +++++++++++++++++++
+ .../Race/Editor/RaceCharacterImport.cs.meta   |  2 +
+ Tools/check_runner_skin.py                    | 19 ++++
+ 3 files changed, 115 insertions(+)
+ create mode 100644 Assets/project/Scripts/Race/Editor/RaceCharacterImport.cs
+ create mode 100644 Assets/project/Scripts/Race/Editor/RaceCharacterImport.cs.meta
+ create mode 100644 Tools/check_runner_skin.py
+
+diff --git a/Assets/project/Scripts/Race/Editor/RaceCharacterImport.cs b/Assets/project/Scripts/Race/Editor/RaceCharacterImport.cs
+new file mode 100644
+index 0000000..ee3ec9e
+--- /dev/null
++++ b/Assets/project/Scripts/Race/Editor/RaceCharacterImport.cs
+@@ -0,0 +1,94 @@
++using System.Linq;
++using System.IO;
++using UnityEditor;
++using UnityEngine;
++namespace ObstacleRace
++{
++    public sealed class RaceCharacterImport : EditorWindow
++    {
++        const string Template = "Assets/project/Prefabs/Racer.prefab";
++        GameObject model;
++        string label = "Runner";
++        [MenuItem("Obstacle Race/Characters/Import Character")]
++        static void Open()
++        {
++            var w = GetWindow<RaceCharacterImport>("Import Character");
++            w.model = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/project/Characters/Custom/Runner/Character.fbx");
++        }
++        void OnGUI()
++        {
++            model = (GameObject)EditorGUILayout.ObjectField("FBX", model, typeof(GameObject), false);
++            label = EditorGUILayout.TextField("Name", label);
++            if (GUILayout.Button("Import")) Build(model, label);
++        }
++        static void Require(bool ok, string error)
++        {
++            if (!ok) throw new System.InvalidOperationException(error);
++        }
++        static void Build(GameObject source, string id)
++        {
++            string path = AssetDatabase.GetAssetPath(source);
++            Require(source && path.EndsWith(".fbx", System.StringComparison.OrdinalIgnoreCase) && AssetDatabase.IsMainAsset(source), "Select an FBX asset");
++            Require(System.Text.RegularExpressions.Regex.IsMatch(id, @"^[\w-]+\z"), "Use letters, numbers, underscore or dash");
++            var root = PrefabUtility.LoadPrefabContents(Template);
++            try
++            {
++                var r = root.GetComponent<Racer>();
++                Require(r.visual.parent == root.transform && r.animator.transform.IsChildOf(r.visual), "Unexpected template hierarchy");
++                var controller = r.animator.runtimeAnimatorController;
++                Require(controller && controller.animationClips.Length > 0 && controller.animationClips.All(c => c && c.humanMotion), "Expected Humanoid clips");
++                var old = r.visual.gameObject;
++                if (PrefabUtility.IsOutermostPrefabInstanceRoot(old)) PrefabUtility.UnpackPrefabInstance(old, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
++                DestroyImmediate(old);
++                if (root.TryGetComponent<RacerStyle>(out var style)) DestroyImmediate(style);
++                var pivot = new GameObject("Model").transform;
++                pivot.SetParent(root.transform, false);
++                var go = (GameObject)PrefabUtility.InstantiatePrefab(source, pivot);
++                var a = go.GetComponent<Animator>();
++                Require(a && a.avatar && a.avatar.isValid && a.avatar.isHuman, "Configure Humanoid Avatar first. Generic requires its own clips and controller.");
++                Require(root.GetComponentsInChildren<Animator>(true).Length == 1 && !go.GetComponentInChildren<Collider>(true) && !go.GetComponentInChildren<Rigidbody>(true), "Duplicate Animator or physics on model");
++                r.visual = pivot;
++                r.animator = a;
++                a.runtimeAnimatorController = controller;
++                a.applyRootMotion = false;
++                PrefabUtility.RecordPrefabInstancePropertyModifications(a);
++                var skins = go.GetComponentsInChildren<SkinnedMeshRenderer>(true);
++                Require(skins.Length > 0, "No skin");
++                foreach (var s in skins)
++                {
++                    var bones = s.bones;
++                    Require(s.sharedMesh && bones.Length > 0 && bones.Length == s.sharedMesh.bindposes.Length && bones.All(b => b && b.IsChildOf(go.transform)), "Broken skin: " + s.name);
++                    if (!s.rootBone)
++                    {
++                        var bone = a.GetBoneTransform(HumanBodyBones.Hips);
++                        Require(bone && bones.All(b => b.IsChildOf(bone)), "Ambiguous root: " + s.name);
++                        var box = s.localBounds;
++                        var matrix = bone.worldToLocalMatrix * s.transform.localToWorldMatrix;
++                        var mapped = new Bounds(matrix.MultiplyPoint3x4(box.center), Vector3.zero);
++                        for (int i=0;i<8;i++) mapped.Encapsulate(matrix.MultiplyPoint3x4(box.center + Vector3.Scale(box.extents,new Vector3((i&1)==0?-1:1,(i&2)==0?-1:1,(i&4)==0?-1:1))));
++                        s.rootBone = bone;
++                        s.localBounds = mapped;
++                        PrefabUtility.RecordPrefabInstancePropertyModifications(s);
++                    }
++                }
++                var bounds = skins[0].bounds;
++                foreach (var ren in root.GetComponentsInChildren<Renderer>(true))
++                {
++                    Require(ren.transform.IsChildOf(pivot) && ren.sharedMaterials.Length > 0 && ren.sharedMaterials.All(m => m && m.shader), "Unexpected renderer or missing material: " + ren.name);
++                    bounds.Encapsulate(ren.bounds);
++                }
++                Require(bounds.size.y > .001f, "Invalid height");
++                float k = root.GetComponent<CapsuleCollider>().height / bounds.size.y;
++                pivot.localScale = Vector3.one * k;
++                pivot.localPosition = -k * root.transform.InverseTransformPoint(new Vector3(bounds.center.x,bounds.min.y,bounds.center.z));
++                foreach (var t in root.GetComponentsInChildren<Transform>(true)) Require(GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(t.gameObject)==0, "Missing script: " + t.name);
++                var output = AssetDatabase.GenerateUniqueAssetPath("Assets/project/Prefabs/" + id + ".prefab");
++                var result = PrefabUtility.SaveAsPrefabAsset(root, output);
++                Require(result, "Prefab save failed");
++                Selection.activeObject = result;
++                Debug.Log("Created " + output, result);
++            }
++            finally { PrefabUtility.UnloadPrefabContents(root); }
++        }
++    }
++}
+diff --git a/Assets/project/Scripts/Race/Editor/RaceCharacterImport.cs.meta b/Assets/project/Scripts/Race/Editor/RaceCharacterImport.cs.meta
+new file mode 100644
+index 0000000..33e05dd
+--- /dev/null
++++ b/Assets/project/Scripts/Race/Editor/RaceCharacterImport.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 487e3c74b7e341078cd7bd5cd61d97b3
+diff --git a/Tools/check_runner_skin.py b/Tools/check_runner_skin.py
+new file mode 100644
+index 0000000..f3be647
+--- /dev/null
++++ b/Tools/check_runner_skin.py
+@@ -0,0 +1,19 @@
++# Run with Blender -b --factory-startup --python-exit-code 1 -P Tools/check_runner_skin.py
++import bpy
++from pathlib import Path
++folder = Path(__file__).resolve().parents[1] / 'Assets/project/Characters/Custom/Runner'
++bpy.ops.wm.read_factory_settings(use_empty=True)
++bpy.ops.import_scene.fbx(filepath=str(folder/'Character.fbx'))
++rig, = [o for o in bpy.context.scene.objects if o.type == 'ARMATURE']
++assert [b.name for b in rig.data.bones if not b.parent] == ['Hips']
++meshes = [o for o in bpy.context.scene.objects if o.type == 'MESH']
++assert meshes
++for o in meshes:
++    assert o.find_armature() == rig, o.name
++    for v in o.data.vertices:
++        assert any(g.weight > 0 and o.vertex_groups[g.group].name in rig.data.bones for g in v.groups), (o.name,v.index)
++for i in range(7):
++    name = f'RaceColor{i}'
++    assert (folder/'Textures'/(name+'.png')).is_file()
++    assert any(n.type == 'TEX_IMAGE' and n.image and n.image.name == name for n in bpy.data.materials[name].node_tree.nodes)
++print('PASS',len(meshes),'meshes',sum(len(o.data.vertices) for o in meshes),'vertices')
+-- 
+2.47.3
+

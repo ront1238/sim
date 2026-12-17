@@ -129,7 +129,7 @@ namespace ObstacleRace
                 if (autoDirector) NextAutoShot();
             }
             if (manager == null) return;
-            for (int i = 0; i < 3; i++) // keys 1-3: first racers; 9: leader
+            for (int i = 0; i < 3; i++) // keys 1-3: first racers
             {
                 if (RaceInput.GetKeyDown(KeyCode.Alpha1 + i) && i < manager.racers.Count) Manual(Shot.Follow, manager.racers[i]);
             }

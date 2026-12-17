@@ -6,5 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../Assets/project/Scripts/Race/FerryDockTiming.cs" Link="FerryDockTiming.cs" />
+    <Compile Include="../../Assets/project/Scripts/Race/RaceFlowRules.cs" Link="RaceFlowRules.cs" />
+    <Compile Include="../../Assets/project/Scripts/Race/Tournament.cs" Link="Tournament.cs" />
   </ItemGroup>
 </Project>
